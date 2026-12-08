@@ -75,7 +75,111 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
-    fun `stationary 1500ms hold triggers dictionary popup without breaking taps or drag selection`() {
+    fun `stationary_1 quick tap under 1500ms fires tap and not dictionary popup`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline is remarkably fast"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                SelectionContainer {
+                    KindleInteractableText(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 20.sp),
+                        onQuickTap = { tapCount++ },
+                        onWordHeld = { heldWords += it }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(100)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(1, tapCount)
+    }
+
+    @Test
+    fun `stationary_2 dragging past slop cancels 1500ms hold`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline is remarkably fast"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                SelectionContainer {
+                    KindleInteractableText(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 20.sp),
+                        onQuickTap = { tapCount++ },
+                        onWordHeld = { heldWords += it }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(centerLeft)
+            advanceEventTime(450)
+            moveBy(Offset(140f, 0f))
+            advanceEventTime(1300)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(0, tapCount)
+    }
+
+    @Test
+    fun `stationary_3 1500ms stationary hold triggers dictionary word lookup`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline is remarkably fast"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                SelectionContainer {
+                    KindleInteractableText(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 20.sp),
+                        onQuickTap = { tapCount++ },
+                        onWordHeld = { heldWords += it }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
+        assertEquals(0, tapCount)
+    }
+
+    @Test
+    fun `stationary_4 combined tap drag and 1500ms hold flow`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
         val sampleText = "Reading books offline is remarkably fast"
