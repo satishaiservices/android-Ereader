@@ -14,6 +14,8 @@ import `in`.satishyadav.epustak.domain.model.DictionaryEntry
 import `in`.satishyadav.epustak.domain.model.Highlight
 import `in`.satishyadav.epustak.domain.model.NormalizedPoint
 import `in`.satishyadav.epustak.domain.model.ParsedBookContent
+import `in`.satishyadav.epustak.domain.model.PdfPageTextData
+import `in`.satishyadav.epustak.domain.model.PdfSearchMatch
 import `in`.satishyadav.epustak.domain.model.ReaderSettings
 import `in`.satishyadav.epustak.domain.repository.DictionaryRepository
 import `in`.satishyadav.epustak.domain.repository.PreferencesRepository
@@ -29,6 +31,13 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class KindleDictionaryPopupState(
+    val visible: Boolean = false,
+    val queryWord: String = "",
+    val entries: List<DictionaryEntry> = emptyList(),
+    val isLoading: Boolean = false
+)
+
 data class ReaderUiState(
     val book: Book? = null,
     val content: ParsedBookContent? = null,
@@ -39,8 +48,11 @@ data class ReaderUiState(
     val currentUnitIndex: Int = 0,
     val initialScrollOffset: Float = 0f,
     val pdfBitmap: Bitmap? = null,
-    val dictionaryQuery: String = "",
-    val dictionaryEntries: List<DictionaryEntry> = emptyList(),
+    val pdfZoomScale: Float = 1.0f,
+    val pdfPageTextData: PdfPageTextData? = null,
+    val pdfSearchMatches: List<PdfSearchMatch> = emptyList(),
+    val isSearchingPdf: Boolean = false,
+    val kindlePopup: KindleDictionaryPopupState = KindleDictionaryPopupState(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null
 )
@@ -59,13 +71,16 @@ class ReaderViewModel(
     private val currentUnitIndex = MutableStateFlow(0)
     private val initialScrollOffset = MutableStateFlow(0f)
     private val pdfBitmap = MutableStateFlow<Bitmap?>(null)
+    private val pdfZoomScale = MutableStateFlow(1.0f)
+    private val pdfPageTextData = MutableStateFlow<PdfPageTextData?>(null)
+    private val pdfSearchState = MutableStateFlow<Pair<Boolean, List<PdfSearchMatch>>>(false to emptyList())
+    private val kindlePopup = MutableStateFlow(KindleDictionaryPopupState())
     private val isLoading = MutableStateFlow(true)
     private val errorMessage = MutableStateFlow<String?>(null)
-    private val dictionaryResult = MutableStateFlow<Pair<String, List<DictionaryEntry>>>("" to emptyList())
 
     private var currentScrollFraction: Float = 0f
     private var totalUnitsCount: Int = 1
-    private var lastPdfTargetWidth: Int = 1080
+    private var lastPdfScreenWidthPx: Int = 1080
     private var hasLoadedBook: Boolean = false
 
     val uiState: StateFlow<ReaderUiState> = combine(
@@ -76,27 +91,37 @@ class ReaderViewModel(
             bookRepository.observeAnnotations(fileHash)
         ) { bm, hl, an -> Triple(bm, hl, an) },
         preferencesRepository.settings,
-        combine(parsedContent, currentUnitIndex, initialScrollOffset, pdfBitmap) { c, idx, scroll, bmp ->
-            Quad(c, idx, scroll, bmp)
+        combine(parsedContent, currentUnitIndex, initialScrollOffset) { c, idx, scroll ->
+            Triple(c, idx, scroll)
         },
-        combine(isLoading, errorMessage, dictionaryResult) { loading, err, dict ->
-            Triple(loading, err, dict)
+        combine(
+            combine(pdfBitmap, pdfZoomScale, pdfPageTextData, pdfSearchState) { bmp, zoom, pageText, search ->
+                PdfUiBundle(bmp, zoom, pageText, search)
+            },
+            kindlePopup,
+            isLoading,
+            errorMessage
+        ) { pdfBundle, popup, loading, err ->
+            StatusBundle(pdfBundle, popup, loading, err)
         }
-    ) { book, metaTriple, settings, contentQuad, statusTriple ->
+    ) { book, metaTriple, settings, contentTriple, statusBundle ->
         ReaderUiState(
             book = book,
-            content = contentQuad.first,
+            content = contentTriple.first,
             bookmarks = metaTriple.first,
             highlights = metaTriple.second,
             annotations = metaTriple.third,
             settings = settings,
-            currentUnitIndex = contentQuad.second,
-            initialScrollOffset = contentQuad.third,
-            pdfBitmap = contentQuad.fourth,
-            dictionaryQuery = statusTriple.third.first,
-            dictionaryEntries = statusTriple.third.second,
-            isLoading = statusTriple.first,
-            errorMessage = statusTriple.second
+            currentUnitIndex = contentTriple.second,
+            initialScrollOffset = contentTriple.third,
+            pdfBitmap = statusBundle.pdf.bitmap,
+            pdfZoomScale = statusBundle.pdf.zoomScale,
+            pdfPageTextData = statusBundle.pdf.pageTextData,
+            pdfSearchMatches = statusBundle.pdf.search.second,
+            isSearchingPdf = statusBundle.pdf.search.first,
+            kindlePopup = statusBundle.popup,
+            isLoading = statusBundle.isLoading,
+            errorMessage = statusBundle.errorMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -104,7 +129,19 @@ class ReaderViewModel(
         initialValue = ReaderUiState()
     )
 
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private data class PdfUiBundle(
+        val bitmap: Bitmap?,
+        val zoomScale: Float,
+        val pageTextData: PdfPageTextData?,
+        val search: Pair<Boolean, List<PdfSearchMatch>>
+    )
+
+    private data class StatusBundle(
+        val pdf: PdfUiBundle,
+        val popup: KindleDictionaryPopupState,
+        val isLoading: Boolean,
+        val errorMessage: String?
+    )
 
     init {
         loadBook()
@@ -130,18 +167,20 @@ class ReaderViewModel(
                 .onSuccess { content ->
                     parsedContent.value = content
                     totalUnitsCount = when (content) {
-                        is ParsedBookContent.Reflowable -> content.chapters.size.coerceAtLeast(1)
+                        is ParsedBookContent.Reflowable -> content.sections.size.coerceAtLeast(1)
+                        is ParsedBookContent.Spreadsheet -> content.sheets.size.coerceAtLeast(1)
+                        is ParsedBookContent.Presentation -> content.slides.size.coerceAtLeast(1)
                         is ParsedBookContent.PdfDocument -> content.pageCount.coerceAtLeast(1)
                     }
                     val safeIndex = book.lastPositionIndex.coerceIn(0, totalUnitsCount - 1)
                     currentUnitIndex.value = safeIndex
                     hasLoadedBook = true
                     if (content is ParsedBookContent.PdfDocument) {
-                        renderPdfPage(content.uriString, safeIndex, lastPdfTargetWidth)
+                        loadPdfPage(content.uriString, safeIndex, lastPdfScreenWidthPx, pdfZoomScale.value)
                     }
                 }
                 .onFailure { throwable ->
-                    errorMessage.value = throwable.message ?: "Failed to parse book safely."
+                    errorMessage.value = throwable.message ?: "Failed to parse document safely."
                 }
 
             isLoading.value = false
@@ -159,10 +198,57 @@ class ReaderViewModel(
         }
 
         if (content is ParsedBookContent.PdfDocument) {
-            renderPdfPage(content.uriString, safeIndex, lastPdfTargetWidth)
+            loadPdfPage(content.uriString, safeIndex, lastPdfScreenWidthPx, pdfZoomScale.value)
         }
 
         persistAutoBookmark(safeIndex, currentScrollFraction, total)
+    }
+
+    fun setPdfZoomScale(zoom: Float) {
+        val clamped = zoom.coerceIn(1.0f, 3.0f)
+        if (kotlin.math.abs(clamped - pdfZoomScale.value) < 0.05f) return
+        pdfZoomScale.value = clamped
+        val content = parsedContent.value as? ParsedBookContent.PdfDocument ?: return
+        viewModelScope.launch {
+            bookRepository.renderPdfTile(
+                fileHash = fileHash,
+                uriString = content.uriString,
+                pageIndex = currentUnitIndex.value,
+                screenWidthPx = lastPdfScreenWidthPx,
+                zoomScale = clamped
+            ).onSuccess { bmp -> pdfBitmap.value = bmp }
+        }
+    }
+
+    fun onPdfViewportWidthChanged(widthPx: Int) {
+        val clamped = widthPx.coerceIn(480, 2200)
+        if (kotlin.math.abs(clamped - lastPdfScreenWidthPx) > 100) {
+            lastPdfScreenWidthPx = clamped
+            val content = parsedContent.value as? ParsedBookContent.PdfDocument ?: return
+            loadPdfPage(content.uriString, currentUnitIndex.value, clamped, pdfZoomScale.value)
+        }
+    }
+
+    private fun loadPdfPage(uriString: String, pageIndex: Int, widthPx: Int, zoomScale: Float) {
+        viewModelScope.launch {
+            bookRepository.renderPdfTile(fileHash, uriString, pageIndex, widthPx, zoomScale)
+                .onSuccess { bmp -> pdfBitmap.value = bmp }
+                .onFailure { err -> errorMessage.value = err.message }
+        }
+        viewModelScope.launch {
+            bookRepository.extractPdfPageText(uriString, pageIndex)
+                .onSuccess { data -> pdfPageTextData.value = data }
+        }
+    }
+
+    fun searchPdf(query: String) {
+        val content = parsedContent.value as? ParsedBookContent.PdfDocument ?: return
+        viewModelScope.launch {
+            pdfSearchState.value = true to emptyList()
+            bookRepository.searchPdfText(content.uriString, query)
+                .onSuccess { matches -> pdfSearchState.value = false to matches }
+                .onFailure { pdfSearchState.value = false to emptyList() }
+        }
     }
 
     fun onScrollSettled(scrollFraction: Float) {
@@ -192,21 +278,37 @@ class ReaderViewModel(
         }
     }
 
-    fun onPdfViewportWidthChanged(widthPx: Int) {
-        val clamped = widthPx.coerceIn(480, 2200)
-        if (kotlin.math.abs(clamped - lastPdfTargetWidth) > 120) {
-            lastPdfTargetWidth = clamped
-            val content = parsedContent.value as? ParsedBookContent.PdfDocument ?: return
-            renderPdfPage(content.uriString, currentUnitIndex.value, clamped)
+    fun openKindleDictionaryPopup(rawWord: String) {
+        val cleaned = rawWord.trim { !it.isLetterOrDigit() && it != '-' }
+        if (cleaned.isEmpty()) return
+        kindlePopup.value = KindleDictionaryPopupState(
+            visible = true,
+            queryWord = cleaned,
+            isLoading = true
+        )
+        viewModelScope.launch {
+            dictionaryRepository.lookup(cleaned)
+                .onSuccess { entries ->
+                    kindlePopup.value = KindleDictionaryPopupState(
+                        visible = true,
+                        queryWord = cleaned,
+                        entries = entries,
+                        isLoading = false
+                    )
+                }
+                .onFailure {
+                    kindlePopup.value = KindleDictionaryPopupState(
+                        visible = true,
+                        queryWord = cleaned,
+                        entries = emptyList(),
+                        isLoading = false
+                    )
+                }
         }
     }
 
-    private fun renderPdfPage(uriString: String, pageIndex: Int, widthPx: Int) {
-        viewModelScope.launch {
-            bookRepository.renderPdfPage(uriString, pageIndex, widthPx)
-                .onSuccess { bmp -> pdfBitmap.value = bmp }
-                .onFailure { err -> errorMessage.value = err.message }
-        }
+    fun dismissKindleDictionaryPopup() {
+        kindlePopup.value = KindleDictionaryPopupState(visible = false)
     }
 
     fun addBookmarkHere() {
@@ -214,10 +316,16 @@ class ReaderViewModel(
         val unitIdx = currentUnitIndex.value
         val (label, excerpt) = when (content) {
             is ParsedBookContent.Reflowable -> {
-                val chapter = content.chapters.getOrNull(unitIdx)
-                val title = chapter?.title ?: "Chapter ${unitIdx + 1}"
-                val firstLine = chapter?.paragraphs?.firstOrNull().orEmpty()
-                title to firstLine
+                val sec = content.sections.getOrNull(unitIdx)
+                (sec?.title ?: "Section ${unitIdx + 1}") to ""
+            }
+            is ParsedBookContent.Spreadsheet -> {
+                val sheet = content.sheets.getOrNull(unitIdx)
+                (sheet?.name ?: "Sheet ${unitIdx + 1}") to "${sheet?.rows?.size ?: 0} rows"
+            }
+            is ParsedBookContent.Presentation -> {
+                val slide = content.slides.getOrNull(unitIdx)
+                (slide?.title ?: "Slide ${unitIdx + 1}") to slide?.speakerNotes.orEmpty()
             }
             is ParsedBookContent.PdfDocument -> {
                 "Page ${unitIdx + 1}" to "${content.title} — Page ${unitIdx + 1}"
@@ -229,28 +337,17 @@ class ReaderViewModel(
     }
 
     fun deleteBookmark(bookmarkId: Long) {
-        viewModelScope.launch {
-            bookRepository.deleteBookmark(bookmarkId)
-        }
+        viewModelScope.launch { bookRepository.deleteBookmark(bookmarkId) }
     }
 
     fun addHighlight(sectionIndex: Int, startOffset: Int, endOffset: Int, selectedText: String, colorId: Int) {
         viewModelScope.launch {
-            bookRepository.addHighlight(
-                fileHash = fileHash,
-                sectionIndex = sectionIndex,
-                startOffset = startOffset,
-                endOffset = endOffset,
-                selectedText = selectedText,
-                colorId = colorId
-            )
+            bookRepository.addHighlight(fileHash, sectionIndex, startOffset, endOffset, selectedText, colorId)
         }
     }
 
     fun deleteHighlight(highlightId: Long) {
-        viewModelScope.launch {
-            bookRepository.deleteHighlight(highlightId)
-        }
+        viewModelScope.launch { bookRepository.deleteHighlight(highlightId) }
     }
 
     fun addMarginNote(sectionIndex: Int, colorId: Int, anchorText: String, noteText: String) {
@@ -271,13 +368,12 @@ class ReaderViewModel(
     fun saveInkStroke(sectionIndex: Int, colorId: Int, strokePoints: List<NormalizedPoint>) {
         if (strokePoints.size < 2) return
         viewModelScope.launch {
-            val encoded = NormalizedStrokeSerializer.encodeStrokes(listOf(strokePoints))
             bookRepository.addAnnotationNote(
                 fileHash = fileHash,
                 sectionIndex = sectionIndex,
                 mode = AnnotationMode.INK_STROKE,
                 colorId = colorId,
-                strokePathJson = encoded,
+                strokePathJson = NormalizedStrokeSerializer.encodeStrokes(listOf(strokePoints)),
                 anchorRectJson = "{}",
                 noteText = ""
             )
@@ -285,18 +381,7 @@ class ReaderViewModel(
     }
 
     fun deleteAnnotation(annotationId: Long) {
-        viewModelScope.launch {
-            bookRepository.deleteAnnotationNote(annotationId)
-        }
-    }
-
-    fun lookupWordOffline(word: String) {
-        val clean = word.trim()
-        if (clean.isEmpty()) return
-        viewModelScope.launch {
-            dictionaryRepository.lookup(clean)
-                .onSuccess { entries -> dictionaryResult.value = clean to entries }
-        }
+        viewModelScope.launch { bookRepository.deleteAnnotationNote(annotationId) }
     }
 
     fun updateFontSize(sizeSp: Float) {

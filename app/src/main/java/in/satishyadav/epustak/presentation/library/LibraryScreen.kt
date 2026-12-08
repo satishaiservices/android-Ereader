@@ -74,14 +74,7 @@ import `in`.satishyadav.epustak.domain.model.BookFormat
 import `in`.satishyadav.epustak.presentation.theme.EPustakTheme
 import kotlin.math.roundToInt
 
-private val SUPPORTED_MIME_TYPES = arrayOf(
-    "application/epub+zip",
-    "application/pdf",
-    "text/plain",
-    "text/markdown",
-    "text/html",
-    "application/octet-stream"
-)
+private val SUPPORTED_MIME_TYPES = arrayOf("*/*")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,9 +231,17 @@ fun LibraryScreen(
                 val filterFormats = listOf(
                     BookFormat.EPUB,
                     BookFormat.PDF,
+                    BookFormat.DOCX,
+                    BookFormat.DOC,
+                    BookFormat.XLSX,
+                    BookFormat.XLS,
+                    BookFormat.PPTX,
+                    BookFormat.PPT,
                     BookFormat.TXT,
                     BookFormat.MD,
-                    BookFormat.HTML
+                    BookFormat.HTML,
+                    BookFormat.CSV,
+                    BookFormat.RTF
                 )
                 filterFormats.forEach { format ->
                     FilterChip(
@@ -491,7 +492,7 @@ private fun EmptyLibraryState(
             Text(
                 text = when (activeTab) {
                     LibraryTab.FAVORITES -> "Tap the star icon on any book in Recent or All Files to pin it here."
-                    else -> "Import EPUB, PDF, TXT, Markdown, or HTML books or scan a local folder via SAF."
+                    else -> "Import EPUB, PDF, DOCX, DOC, XLSX, XLS, PPTX, PPT, TXT, MD, HTML, CSV, or RTF files via SAF."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.secondaryText

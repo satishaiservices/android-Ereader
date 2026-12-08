@@ -7,6 +7,16 @@ An offline-first native Android e-reader built with **Kotlin**, **Jetpack Compos
 - **Application ID**: `in.satishyadav.epustak` (`versionName = 1.0.0`, `versionCode = 1`)
 - **Toolchain**: Gradle `9.3.1`, AGP `9.1.0`, Kotlin `2.4.20`, KSP `2.3.14`, Compose BOM `2026.09.00`, Room `2.7.1`, DataStore Preferences `1.1.7`
 - **SDK Targets**: `minSdk = 29` (Android 10), `targetSdk = 36`, `compileSdk = 37`
+- **Multi-Format Offline Rendering Engine**:
+  - **PDF (`.pdf`)**: Native `PdfRenderer` with LRU tile caching (screen width & zoom) + `pdfbox-android` text extraction, selection coordinates, and search
+  - **EPUB (`.epub`)**: Pure Kotlin ZIP + XML/XHTML parser (`container.xml`, OPF spine/manifest, NCX/Nav TOC, embedded images)
+  - **Word (`.docx`, `.doc`)**: Apache POI (`XWPFDocument` / `HWPFDocument`) rendering headings, bold/italic styles, lists, tables, and embedded images
+  - **Excel & CSV (`.xlsx`, `.xls`, `.csv`)**: Multi-sheet tabs with frozen header row and 2D horizontal/vertical scrolling grid
+  - **PowerPoint (`.pptx`, `.ppt`)**: Slide cards with text, bullets, tables, embedded images, and speaker notes
+  - **Text & Markup (`.txt`, `.md`, `.html`, `.htm`, `.rtf`)**: Styled formatting using the active theme colors
+- **Unified Text Interaction & 1.5s Kindle Dictionary Popup**:
+  - Preserves standard Android drag-to-select & Copy (`SelectionContainer`)
+  - 1500 ms stationary touch-and-hold on any word triggers haptic feedback and opens a Kindle-style Dictionary Bottom Card (IPA phonetic, part of speech, meanings, examples, synonyms, Copy button)
 - **Offline Storage & WAL Room Database**:
   - Room `2.7.1` configured in SQLite WAL mode (`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;`) with strictly parameterized queries
   - `BookEntity` (SHA-256 `fileHash` PK), `HighlightEntity` (CASCADE FK, 5 highlight colors), and `AnnotationNoteEntity` (`INK_STROKE` normalized `0.0..1.0` coordinates + `MARGIN_NOTE`)

@@ -23,6 +23,8 @@ import `in`.satishyadav.epustak.domain.model.BookFormat
 import `in`.satishyadav.epustak.domain.model.Bookmark
 import `in`.satishyadav.epustak.domain.model.Highlight
 import `in`.satishyadav.epustak.domain.model.ParsedBookContent
+import `in`.satishyadav.epustak.domain.model.PdfPageTextData
+import `in`.satishyadav.epustak.domain.model.PdfSearchMatch
 import `in`.satishyadav.epustak.domain.repository.BookRepository
 import `in`.satishyadav.epustak.domain.repository.ImportBatchResult
 import kotlinx.coroutines.Dispatchers
@@ -161,8 +163,19 @@ class BookRepositoryImpl(
     override suspend fun openBookContent(book: Book): Result<ParsedBookContent> =
         parserEngine.parseBookContent(book)
 
-    suspend fun renderPdfPage(uriString: String, pageIndex: Int, targetWidthPx: Int): Result<Bitmap> =
-        parserEngine.renderPdfPage(uriString, pageIndex, targetWidthPx)
+    suspend fun renderPdfTile(
+        fileHash: String,
+        uriString: String,
+        pageIndex: Int,
+        screenWidthPx: Int,
+        zoomScale: Float
+    ): Result<Bitmap> = parserEngine.renderPdfTile(fileHash, uriString, pageIndex, screenWidthPx, zoomScale)
+
+    suspend fun extractPdfPageText(uriString: String, pageIndex: Int): Result<PdfPageTextData> =
+        parserEngine.extractPdfPageText(uriString, pageIndex)
+
+    suspend fun searchPdfText(uriString: String, query: String): Result<List<PdfSearchMatch>> =
+        parserEngine.searchPdfText(uriString, query)
 
     override suspend fun updateAutoBookmark(
         fileHash: String,
