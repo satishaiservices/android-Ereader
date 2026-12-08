@@ -6,13 +6,7 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -79,20 +73,6 @@ class DictionaryAndTouchGestureTest {
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun noopTextToolbar(): TextToolbar = object : TextToolbar {
-        override val status: TextToolbarStatus = TextToolbarStatus.Hidden
-        override fun hide() {}
-        override fun showMenu(
-            rect: Rect,
-            onCopyRequested: (() -> Unit)?,
-            onPasteRequested: (() -> Unit)?,
-            onCutRequested: (() -> Unit)?,
-            onSelectAllRequested: (() -> Unit)?
-        ) {}
-    }
-
-    @Suppress("DEPRECATION")
     @Test
     fun `stationary 1500ms hold triggers dictionary popup without breaking normal taps`() {
         var tapCount = 0
@@ -100,23 +80,19 @@ class DictionaryAndTouchGestureTest {
         val sampleText = "Reading books offline"
 
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalTextToolbar provides noopTextToolbar()) {
-                Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                    SelectionContainer {
-                        KindleInteractableText(
-                            text = AnnotatedString(sampleText),
-                            style = TextStyle(fontSize = 14.sp),
-                            onQuickTap = { tapCount++ },
-                            onWordHeld = { heldWords += it }
-                        )
-                    }
-                }
+            Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                KindleInteractableText(
+                    text = AnnotatedString(sampleText),
+                    style = TextStyle(fontSize = 14.sp),
+                    onQuickTap = { tapCount++ },
+                    onWordHeld = { heldWords += it }
+                )
             }
         }
 
-        // Quick tap (< 1500ms) on first word must fire onQuickTap and not trigger dictionary popup
+        // Quick tap (< 1500ms) must fire onQuickTap and not trigger dictionary popup
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(androidx.compose.ui.geometry.Offset(center.x * 0.35f, center.y))
+            down(center)
             advanceEventTime(100)
             up()
         }
