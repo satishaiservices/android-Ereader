@@ -97,11 +97,21 @@ ksp {
 
 val wordnetData by configurations.creating
 
-val generateOfflineDictionary by tasks.registering(GenerateDictionaryTask::class) {
+val generateOfflineDictionary by tasks.registering(Exec::class) {
     group = "epustak"
     description = "Compiles ~120,000-word offline WordNet 3.1 SQLite dictionary into app assets."
-    wordnetClasspath.from(wordnetData)
-    outputDbFile.set(layout.projectDirectory.file("src/main/assets/dictionary.db"))
+    val scriptFile = rootProject.file("scripts/generate_dictionary.py")
+    val outDbFile = layout.projectDirectory.file("src/main/assets/dictionary.db").asFile
+    inputs.files(wordnetData, scriptFile)
+    outputs.file(outDbFile)
+    doFirst {
+        val jarFile = wordnetData.files.firstOrNull {
+            it.name.contains("extjwnl-data-wn31") && it.name.endsWith(".jar")
+        } ?: wordnetData.files.firstOrNull { it.name.endsWith(".jar") }
+            ?: error("WordNet 3.1 JAR (extjwnl-data-wn31) not found in wordnetData configuration.")
+        val pyCmd = if (System.getProperty("os.name").lowercase().contains("win")) "python" else "python3"
+        commandLine(pyCmd, scriptFile.absolutePath, "--jar", jarFile.absolutePath, "--out", outDbFile.absolutePath)
+    }
 }
 
 tasks.named("preBuild").configure {
