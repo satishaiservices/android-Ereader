@@ -95,6 +95,7 @@ fun extractWordAtOffset(text: String, offset: Int): String? {
 fun Modifier.stationaryHoldObserver(
     key: Any?,
     holdDurationMs: Long = KINDLE_HOLD_DURATION_MS,
+    onQuickTap: (() -> Unit)? = null,
     onStationaryHold: (Offset) -> Unit
 ): Modifier = pointerInput(key) {
     val touchSlop = viewConfiguration.touchSlop
@@ -105,10 +106,13 @@ fun Modifier.stationaryHoldObserver(
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val downPos = down.position
             var cancelled = false
+            var movedPastSlop = false
+            var holdTriggered = false
 
             val holdJob = coroutineScope.launch {
                 delay(holdDurationMs)
                 if (!cancelled) {
+                    holdTriggered = true
                     onStationaryHold(downPos)
                 }
             }
@@ -120,9 +124,13 @@ fun Modifier.stationaryHoldObserver(
                     if (change == null || !change.pressed) {
                         cancelled = true
                         holdJob.cancel()
+                        if (!movedPastSlop && !holdTriggered) {
+                            onQuickTap?.invoke()
+                        }
                         break
                     }
                     if ((change.position - downPos).getDistance() > touchSlop) {
+                        movedPastSlop = true
                         cancelled = true
                         holdJob.cancel()
                         break
@@ -141,6 +149,7 @@ fun KindleInteractableText(
     text: AnnotatedString,
     style: TextStyle,
     modifier: Modifier = Modifier,
+    onQuickTap: (() -> Unit)? = null,
     onWordHeld: (String) -> Unit
 ) {
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -150,7 +159,10 @@ fun KindleInteractableText(
         text = text,
         style = style,
         onTextLayout = { layoutResult = it },
-        modifier = modifier.stationaryHoldObserver(key = text) { pos ->
+        modifier = modifier.stationaryHoldObserver(
+            key = text,
+            onQuickTap = onQuickTap
+        ) { pos ->
             val layout = layoutResult ?: return@stationaryHoldObserver
             val offset = layout.getOffsetForPosition(pos)
             val word = extractWordAtOffset(text.text, offset)

@@ -3,7 +3,6 @@ package `in`.satishyadav.epustak
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -62,6 +61,7 @@ class DictionaryAndTouchGestureTest {
         // Warm-up both exact and lemma index caches
         repo.lookup("book").getOrThrow()
         repo.lookup("books").getOrThrow()
+        repo.lookup("children").getOrThrow()
 
         val queries = listOf("books", "running", "children", "happily", "reading")
         for (q in queries) {
@@ -86,13 +86,13 @@ class DictionaryAndTouchGestureTest {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { tapCount++ }
                     .padding(24.dp)
             ) {
                 SelectionContainer {
                     KindleInteractableText(
                         text = AnnotatedString(sampleText),
                         style = TextStyle(fontSize = 20.sp),
+                        onQuickTap = { tapCount++ },
                         onWordHeld = { heldWords += it }
                     )
                 }

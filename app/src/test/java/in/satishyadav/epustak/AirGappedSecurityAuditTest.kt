@@ -112,6 +112,29 @@ class AirGappedSecurityAuditTest {
                 assertFalse("Forbidden okhttp jar found: $jarName", jarName.contains("okhttp"))
                 assertFalse("Forbidden retrofit jar found: $jarName", jarName.contains("retrofit"))
                 assertFalse("Forbidden volley jar found: $jarName", jarName.contains("volley"))
+                runCatching {
+                    java.util.zip.ZipFile(entry).use { zip ->
+                        val entries = zip.entries()
+                        while (entries.hasMoreElements()) {
+                            val ze = entries.nextElement()
+                            val rel = ze.name
+                            if (!ze.isDirectory && rel.endsWith(".class") &&
+                                rel.startsWith("in/satishyadav/epustak/") &&
+                                !rel.endsWith("Test.class") &&
+                                !rel.contains("Test$")
+                            ) {
+                                scannedAppClasses++
+                                val bytesStr = String(zip.getInputStream(ze).readBytes(), StandardCharsets.ISO_8859_1)
+                                for (forbidden in forbiddenAppReferences) {
+                                    assertFalse(
+                                        "Class $rel in ${entry.name} references forbidden network API $forbidden",
+                                        bytesStr.contains(forbidden)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
