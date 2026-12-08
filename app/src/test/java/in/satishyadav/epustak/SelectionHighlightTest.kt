@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.NativeClipboard
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -238,8 +239,12 @@ class SelectionHighlightTest {
 
                     val targetText = "Select this sentence to highlight cleanly."
                     composeTestRule.onNodeWithText(targetText).performMouseInput {
-                        dragAndDrop(centerLeft, center)
-                        rightClick(center)
+                        moveTo(centerLeft)
+                        press(MouseButton.Primary)
+                        moveTo(center)
+                        release(MouseButton.Primary)
+                        press(MouseButton.Secondary)
+                        release(MouseButton.Secondary)
                     }
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     composeTestRule.waitForIdle()
