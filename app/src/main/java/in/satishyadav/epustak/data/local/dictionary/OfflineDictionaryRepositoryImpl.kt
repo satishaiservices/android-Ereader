@@ -23,9 +23,8 @@ class OfflineDictionaryRepositoryImpl(
     companion object {
         private const val ASSET_NAME = "dictionary.db"
         private const val EXPECTED_DB_VERSION = 1
+        private val installMutex = Mutex()
     }
-
-    private val installMutex = Mutex()
 
     @Volatile
     private var readOnlyDb: SQLiteDatabase? = null

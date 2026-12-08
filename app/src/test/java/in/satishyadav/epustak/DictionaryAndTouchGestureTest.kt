@@ -40,7 +40,8 @@ class DictionaryAndTouchGestureTest {
     @Test
     fun `dictionary db loads approx 120k entries and resolves inflections under 20 ms`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val repo = OfflineDictionaryRepositoryImpl(context)
+        val repo = (context as? EPustakApplication)?.container?.dictionaryRepository
+            ?: OfflineDictionaryRepositoryImpl(context)
         repo.ensureReady().getOrThrow()
 
         val dbFile = File(context.noBackupFilesDir, "dictionary.db")
