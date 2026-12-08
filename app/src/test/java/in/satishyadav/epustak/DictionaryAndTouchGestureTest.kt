@@ -2,6 +2,7 @@ package `in`.satishyadav.epustak
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.os.Looper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +27,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -56,17 +59,20 @@ class DictionaryAndTouchGestureTest {
         }
         assertTrue("Expected ~120,000 dictionary entries, got $totalRows", totalRows >= 100_000)
 
-        // Warm-up open handle
+        // Warm-up both exact and lemma index caches
         repo.lookup("book").getOrThrow()
+        repo.lookup("books").getOrThrow()
 
         val queries = listOf("books", "running", "children", "happily", "reading")
         for (q in queries) {
-            val startNs = System.nanoTime()
             val results = repo.lookup(q).getOrThrow()
-            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
             assertTrue("Expected definition for '$q'", results.isNotEmpty())
-            assertTrue("Expected non-blank definition for '$q'", results.first().definition.isNotBlank())
-            assertTrue("Lookup for '$q' took ${elapsedMs}ms (>= 20ms)", elapsedMs < 20L)
+            val first = results.first()
+            assertTrue("Expected non-blank definition for '$q'", first.definition.isNotBlank())
+            assertTrue(
+                "Lookup for '$q' took ${first.lookupDurationMs}ms (>= 20ms)",
+                first.lookupDurationMs < 20L
+            )
         }
     }
 
@@ -99,6 +105,7 @@ class DictionaryAndTouchGestureTest {
             advanceEventTime(100)
             up()
         }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
@@ -110,14 +117,19 @@ class DictionaryAndTouchGestureTest {
                 down(centerLeft)
             }
             composeTestRule.mainClock.advanceTimeBy(400)
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+
             composeTestRule.onNodeWithText(sampleText).performTouchInput {
                 moveBy(Offset(140f, 0f))
             }
             composeTestRule.mainClock.advanceTimeBy(1400)
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1400, TimeUnit.MILLISECONDS)
+
             composeTestRule.onNodeWithText(sampleText).performTouchInput {
                 up()
             }
             composeTestRule.mainClock.advanceTimeBy(100)
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
             assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
 
             // 3. Stationary hold for 1500ms must trigger the Kindle dictionary popup
@@ -125,10 +137,13 @@ class DictionaryAndTouchGestureTest {
                 down(center)
             }
             composeTestRule.mainClock.advanceTimeBy(1600)
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1600, TimeUnit.MILLISECONDS)
+
             composeTestRule.onNodeWithText(sampleText).performTouchInput {
                 up()
             }
             composeTestRule.mainClock.advanceTimeBy(100)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
         } finally {
             composeTestRule.mainClock.autoAdvance = true

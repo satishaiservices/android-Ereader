@@ -93,7 +93,10 @@ class AirGappedSecurityAuditTest {
                             "Forbidden networking library class found: $rel",
                             forbiddenLibraries.any { rel.startsWith(it) }
                         )
-                        if (rel.startsWith("in/satishyadav/epustak/") && !rel.endsWith("Test.class")) {
+                        if (rel.startsWith("in/satishyadav/epustak/") &&
+                            !rel.endsWith("Test.class") &&
+                            !rel.contains("Test$")
+                        ) {
                             scannedAppClasses++
                             val bytesStr = String(classFile.readBytes(), StandardCharsets.ISO_8859_1)
                             for (forbidden in forbiddenAppReferences) {
