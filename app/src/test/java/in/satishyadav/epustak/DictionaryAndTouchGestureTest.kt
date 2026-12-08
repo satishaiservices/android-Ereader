@@ -94,6 +94,84 @@ class DictionaryAndTouchGestureTest {
 
     @Suppress("DEPRECATION")
     @Test
+    fun `stationary_A quick tap and drag selection inside SelectionContainer`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalTextToolbar provides noopTextToolbar()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                    SelectionContainer {
+                        KindleInteractableText(
+                            text = AnnotatedString(sampleText),
+                            style = TextStyle(fontSize = 14.sp),
+                            onQuickTap = { tapCount++ },
+                            onWordHeld = { heldWords += it }
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(100)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(1, tapCount)
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(centerLeft)
+            advanceEventTime(450)
+            moveBy(Offset(100f, 0f))
+            advanceEventTime(1300)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(1, tapCount)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `stationary_B 1500ms hold inside fresh SelectionContainer`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalTextToolbar provides noopTextToolbar()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                    SelectionContainer {
+                        KindleInteractableText(
+                            text = AnnotatedString(sampleText),
+                            style = TextStyle(fontSize = 14.sp),
+                            onQuickTap = { tapCount++ },
+                            onWordHeld = { heldWords += it }
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
+        assertEquals(0, tapCount)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
     fun `stationary 1500ms hold triggers dictionary popup without breaking taps or drag selection`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
