@@ -3,7 +3,6 @@ package `in`.satishyadav.epustak
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.security.NetworkSecurityPolicy
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertFalse
@@ -41,12 +40,8 @@ class AirGappedSecurityAuditTest {
             "allowBackup must be false",
             (appFlags and ApplicationInfo.FLAG_ALLOW_BACKUP) == 0
         )
-        assertFalse(
-            "cleartextTraffic must be disabled",
-            NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted
-        )
 
-        // Also inspect merged manifest XML on disk if generated during Gradle build
+        // Inspect merged manifest XML (or source manifest) for security hardening attributes
         val candidateManifests = listOf(
             File("build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"),
             File("app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"),
@@ -54,11 +49,12 @@ class AirGappedSecurityAuditTest {
             File("app/src/main/AndroidManifest.xml")
         )
         val existingManifest = candidateManifests.firstOrNull { it.exists() }
-        if (existingManifest != null) {
-            val xml = existingManifest.readText(StandardCharsets.UTF_8)
-            assertFalse(xml.contains("android.permission.INTERNET"))
-            assertFalse(xml.contains("android.permission.ACCESS_NETWORK_STATE"))
-        }
+        assertTrue("Manifest file must exist for security audit", existingManifest != null)
+        val xml = existingManifest!!.readText(StandardCharsets.UTF_8)
+        assertFalse(xml.contains("android.permission.INTERNET"))
+        assertFalse(xml.contains("android.permission.ACCESS_NETWORK_STATE"))
+        assertTrue(xml.contains("android:usesCleartextTraffic=\"false\""))
+        assertTrue(xml.contains("android:allowBackup=\"false\""))
     }
 
     @Test

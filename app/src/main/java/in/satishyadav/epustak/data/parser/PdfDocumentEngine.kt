@@ -130,9 +130,9 @@ class PdfDocumentEngine(private val context: Context) {
 
                     val wordBoxes = mutableListOf<PdfWordBox>()
                     val stripper = object : PDFTextStripper() {
-                        override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+                        override fun writeString(text: String, textPositions: List<TextPosition>) {
                             super.writeString(text, textPositions)
-                            if (text.isNullOrBlank() || textPositions.isNullOrEmpty()) return
+                            if (text.isBlank() || textPositions.isEmpty()) return
 
                             var currentWord = StringBuilder()
                             var minX = Float.MAX_VALUE

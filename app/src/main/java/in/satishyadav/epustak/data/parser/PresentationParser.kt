@@ -79,8 +79,9 @@ object PresentationParser {
                 flushBullets()
 
                 val notesText = runCatching {
-                    slide.notes?.textParagraphs
-                        ?.flatten()
+                    slide.notes?.shapes
+                        ?.filterIsInstance<XSLFTextShape>()
+                        ?.flatMap { it.textParagraphs }
                         ?.joinToString("\n") { p -> p.textRuns.joinToString("") { it.rawText.orEmpty() } }
                         ?.trim()
                         .orEmpty()
@@ -165,8 +166,9 @@ object PresentationParser {
                 flushBullets()
 
                 val notesText = runCatching {
-                    slide.notes?.textParagraphs
-                        ?.flatten()
+                    slide.notes?.shapes
+                        ?.filterIsInstance<XSLFTextShape>()
+                        ?.flatMap { it.textParagraphs }
                         ?.joinToString("\n") { p -> p.textRuns.joinToString("") { it.rawText.orEmpty() } }
                         ?.trim()
                         .orEmpty()
