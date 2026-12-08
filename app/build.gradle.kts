@@ -45,6 +45,24 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+        }
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = false
+        disable += setOf(
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "AndroidGradlePluginVersion",
+            "ObsoleteSdkInt"
+        )
+    }
+
     packaging {
         resources {
             excludes += setOf(
@@ -90,6 +108,11 @@ tasks.named("preBuild").configure {
     dependsOn(generateOfflineDictionary)
 }
 
+tasks.withType<Test>().configureEach {
+    dependsOn(generateOfflineDictionary)
+    maxHeapSize = "2048m"
+}
+
 dependencies {
     wordnetData("net.sf.extjwnl:extjwnl-data-wn31:1.2")
 
@@ -125,6 +148,12 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.room.testing)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

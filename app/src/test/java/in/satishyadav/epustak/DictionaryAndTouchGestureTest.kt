@@ -1,0 +1,138 @@
+package `in`.satishyadav.epustak
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import `in`.satishyadav.epustak.data.local.dictionary.OfflineDictionaryRepositoryImpl
+import `in`.satishyadav.epustak.presentation.components.KindleInteractableText
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class DictionaryAndTouchGestureTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun `dictionary db loads approx 120k entries and resolves inflections under 20 ms`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = OfflineDictionaryRepositoryImpl(context)
+        repo.ensureReady().getOrThrow()
+
+        val dbFile = File(context.noBackupFilesDir, "dictionary.db")
+        assertTrue("dictionary.db should be copied to noBackupFilesDir", dbFile.exists())
+
+        val totalRows = SQLiteDatabase.openDatabase(
+            dbFile.absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY
+        ).use { db ->
+            db.rawQuery("SELECT COUNT(*) FROM dictionary;", null).use { c ->
+                if (c.moveToFirst()) c.getInt(0) else 0
+            }
+        }
+        assertTrue("Expected ~120,000 dictionary entries, got $totalRows", totalRows >= 100_000)
+
+        // Warm-up open handle
+        repo.lookup("book").getOrThrow()
+
+        val queries = listOf("books", "running", "children", "happily", "reading")
+        for (q in queries) {
+            val startNs = System.nanoTime()
+            val results = repo.lookup(q).getOrThrow()
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            assertTrue("Expected definition for '$q'", results.isNotEmpty())
+            assertTrue("Expected non-blank definition for '$q'", results.first().definition.isNotBlank())
+            assertTrue("Lookup for '$q' took ${elapsedMs}ms (>= 20ms)", elapsedMs < 20L)
+        }
+    }
+
+    @Test
+    fun `stationary 1500ms hold triggers dictionary popup without breaking taps or drag selection`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline is remarkably fast"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { tapCount++ }
+                    .padding(24.dp)
+            ) {
+                SelectionContainer {
+                    KindleInteractableText(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 20.sp),
+                        onWordHeld = { heldWords += it }
+                    )
+                }
+            }
+        }
+
+        // 1. Quick tap (< 1500ms) should NOT trigger dictionary popup, and should pass tap through
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(100)
+            up()
+        }
+        composeTestRule.waitForIdle()
+        assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(1, tapCount)
+
+        // 2. Dragging (> touchSlop) should cancel 1500ms hold and allow normal drag selection
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                down(centerLeft)
+            }
+            composeTestRule.mainClock.advanceTimeBy(400)
+            composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                moveBy(Offset(140f, 0f))
+            }
+            composeTestRule.mainClock.advanceTimeBy(1400)
+            composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                up()
+            }
+            composeTestRule.mainClock.advanceTimeBy(100)
+            assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
+
+            // 3. Stationary hold for 1500ms must trigger the Kindle dictionary popup
+            composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                down(center)
+            }
+            composeTestRule.mainClock.advanceTimeBy(1600)
+            composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                up()
+            }
+            composeTestRule.mainClock.advanceTimeBy(100)
+            assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
+}

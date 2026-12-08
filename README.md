@@ -52,7 +52,7 @@ Workflow: [android.yml](.github/workflows/android.yml)
 1. Sets up Temurin JDK 21 on `ubuntu-latest`
 2. Provisions Android SDK API 37 (`platforms;android-37.0`, `build-tools;37.0.0`)
 3. Provisions Gradle `9.3.1`
-4. Runs `gradle testDebugUnitTest`
+4. Runs `gradle testDebugUnitTest lintDebug` (Robolectric SDK 35 QA & security suite + Android Lint)
 5. Builds `assembleDebug` and `assembleRelease` (with R8 + resource shrinking)
 6. Verifies zero `INTERNET` or `ACCESS_NETWORK_STATE` permissions in the merged release manifest
 7. Uploads debug and release APKs as GitHub Actions artifacts
