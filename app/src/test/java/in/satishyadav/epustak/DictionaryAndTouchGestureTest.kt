@@ -8,8 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -244,6 +249,86 @@ class DictionaryAndTouchGestureTest {
         composeTestRule.waitForIdle()
         assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
         assertEquals(0, tapCount)
+    }
+
+    @Test
+    fun `stationary_3g1 SelectionContainer 500ms press at center`() {
+        val sampleText = "Reading books offline"
+        composeTestRule.setContent {
+            Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                SelectionContainer {
+                    androidx.compose.material3.Text(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 14.sp)
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(500)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `stationary_3g2 SelectionContainer 1600ms press at centerLeft`() {
+        val sampleText = "Reading books offline"
+        composeTestRule.setContent {
+            Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                SelectionContainer {
+                    androidx.compose.material3.Text(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 14.sp)
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(centerLeft)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun `stationary_3g3 SelectionContainer 1600ms press with noop toolbar`() {
+        val sampleText = "Reading books offline"
+        val noopToolbar = object : TextToolbar {
+            override val status: TextToolbarStatus = TextToolbarStatus.Hidden
+            override fun hide() {}
+            override fun showMenu(
+                rect: Rect,
+                onCopyRequested: (() -> Unit)?,
+                onPasteRequested: (() -> Unit)?,
+                onCutRequested: (() -> Unit)?,
+                onSelectAllRequested: (() -> Unit)?
+            ) {}
+        }
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalTextToolbar provides noopToolbar) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                    SelectionContainer {
+                        androidx.compose.material3.Text(
+                            text = AnnotatedString(sampleText),
+                            style = TextStyle(fontSize = 14.sp)
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
     }
 
     @Test
