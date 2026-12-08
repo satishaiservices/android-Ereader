@@ -36,3 +36,7 @@ Desktop.ini
 
 # Logs
 *.log
+
+# Generated offline dictionary binary (built by :app:generateOfflineDictionary)
+app/src/main/assets/dictionary.db
+*.tmp

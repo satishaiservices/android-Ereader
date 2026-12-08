@@ -21,78 +21,145 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /**
  * Isolated offline document parser engine.
- * Every operation validates SAF URIs via SafUriValidator and runs inside
- * Dispatchers.IO with structured try-catch guards so malformed files never crash the app.
+ * Every operation validates SAF URIs via SafUriValidator, computes SHA-256 content hashes,
+ * and runs inside Dispatchers.IO with structured try-catch guards.
  */
 class DocumentParserEngine(private val context: Context) {
 
     companion object {
-        private const val MAX_TEXT_FILE_BYTES = 12 * 1024 * 1024 // 12 MB
-        private const val MAX_EPUB_ENTRY_BYTES = 2 * 1024 * 1024 // 2 MB per chapter/metadata entry
+        private const val MAX_TEXT_FILE_BYTES = 12 * 1024 * 1024
+        private const val MAX_EPUB_ENTRY_BYTES = 2 * 1024 * 1024
         private const val MAX_EPUB_CHAPTERS = 250
         private const val PARAGRAPHS_PER_TEXT_CHAPTER = 40
     }
 
-    suspend fun inspectForImport(uriString: String): Result<Book> = withContext(Dispatchers.IO) {
+    suspend fun computeFileSha256(uriString: String): Result<String> = withContext(Dispatchers.IO) {
         try {
             val uri = Uri.parse(uriString)
-            val metadata = queryDocumentMetadata(uri)
-            when (val validation = SafUriValidator.validateSafUri(uri, metadata.displayName)) {
+            when (val validation = SafUriValidator.validateSafUri(uri)) {
                 is UriValidationResult.Invalid -> {
                     return@withContext Result.failure(SecurityException(validation.reason))
                 }
-                is UriValidationResult.Valid -> {
-                    val safeName = validation.sanitizedName
-                    val mimeType = context.contentResolver.getType(uri)
-                    val format = BookFormat.fromFileNameOrMime(safeName, mimeType)
-                    if (format == BookFormat.UNKNOWN) {
-                        return@withContext Result.failure(
-                            IllegalArgumentException("Unsupported format. Please select an EPUB, PDF, TXT, Markdown, or HTML file.")
-                        )
-                    }
+                is UriValidationResult.Valid -> Unit
+            }
 
-                    val now = System.currentTimeMillis()
-                    val inspected = when (format) {
-                        BookFormat.PDF -> inspectPdfMetadata(uri, safeName, metadata.sizeBytes, now)
-                        BookFormat.EPUB -> inspectEpubMetadata(uri, safeName, metadata.sizeBytes, now)
-                        BookFormat.TXT, BookFormat.MD, BookFormat.HTML -> {
-                            val parsed = parseTextDocument(uri, safeName, format)
-                            Book(
-                                title = parsed.title,
-                                author = parsed.author,
-                                uriString = uriString,
-                                format = format,
-                                fileSizeBytes = metadata.sizeBytes,
-                                totalUnits = parsed.chapters.size.coerceAtLeast(1),
-                                addedAtEpochMs = now,
-                                lastOpenedAtEpochMs = now
-                            )
-                        }
-                        BookFormat.UNKNOWN -> error("Unreachable")
-                    }
-                    Result.success(inspected)
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return@withContext Result.failure(IllegalStateException("Unable to open stream for hashing."))
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(16 * 1024)
+            stream.use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
                 }
             }
+            val hex = digest.digest().joinToString("") { "%02x".format(it) }
+            Result.success(hex)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            Result.failure(
-                IllegalStateException(
-                    t.message ?: "Unable to read document safely. The file may be corrupted or inaccessible.",
-                    t
-                )
-            )
+            Result.failure(IllegalStateException("Failed to hash file: ${t.message}", t))
         }
     }
+
+    suspend fun inspectForImport(uriString: String, precomputedHash: String? = null): Result<Book> =
+        withContext(Dispatchers.IO) {
+            try {
+                val uri = Uri.parse(uriString)
+                val metadata = queryDocumentMetadata(uri)
+                when (val validation = SafUriValidator.validateSafUri(uri, metadata.displayName)) {
+                    is UriValidationResult.Invalid -> {
+                        return@withContext Result.failure(SecurityException(validation.reason))
+                    }
+                    is UriValidationResult.Valid -> {
+                        val safeName = validation.sanitizedName
+                        val mimeType = context.contentResolver.getType(uri)
+                        val format = BookFormat.fromFileNameOrMime(safeName, mimeType)
+                        if (format == BookFormat.UNKNOWN) {
+                            return@withContext Result.failure(
+                                IllegalArgumentException("Unsupported format. Please select an EPUB, PDF, TXT, Markdown, or HTML file.")
+                            )
+                        }
+
+                        val fileHash = precomputedHash ?: computeFileSha256(uriString).getOrThrow()
+                        val extension = safeName.substringAfterLast('.', "").lowercase()
+                            .ifBlank { format.name.lowercase() }
+                        val now = System.currentTimeMillis()
+
+                        val inspected = when (format) {
+                            BookFormat.PDF -> {
+                                val pageCount = readPdfPageCount(uri).coerceAtLeast(1)
+                                Book(
+                                    fileHash = fileHash,
+                                    uriString = uriString,
+                                    displayName = safeName,
+                                    fileExtension = extension,
+                                    fileSizeBytes = metadata.sizeBytes,
+                                    title = safeName.substringBeforeLast('.').ifBlank { safeName },
+                                    author = "PDF Document",
+                                    totalPagesOrChapters = pageCount,
+                                    lastOpenedEpochMs = now,
+                                    dateAddedEpochMs = now
+                                )
+                            }
+                            BookFormat.EPUB -> {
+                                val parsed = parseEpubContent(uri, safeName.substringBeforeLast('.'))
+                                Book(
+                                    fileHash = fileHash,
+                                    uriString = uriString,
+                                    displayName = safeName,
+                                    fileExtension = extension,
+                                    fileSizeBytes = metadata.sizeBytes,
+                                    title = parsed.title,
+                                    author = parsed.author,
+                                    totalPagesOrChapters = parsed.chapters.size.coerceAtLeast(1),
+                                    lastOpenedEpochMs = now,
+                                    dateAddedEpochMs = now
+                                )
+                            }
+                            BookFormat.TXT, BookFormat.MD, BookFormat.HTML -> {
+                                val parsed = parseTextDocument(uri, safeName, format)
+                                Book(
+                                    fileHash = fileHash,
+                                    uriString = uriString,
+                                    displayName = safeName,
+                                    fileExtension = extension,
+                                    fileSizeBytes = metadata.sizeBytes,
+                                    title = parsed.title,
+                                    author = parsed.author,
+                                    totalPagesOrChapters = parsed.chapters.size.coerceAtLeast(1),
+                                    lastOpenedEpochMs = now,
+                                    dateAddedEpochMs = now
+                                )
+                            }
+                            BookFormat.UNKNOWN -> error("Unreachable")
+                        }
+                        Result.success(inspected)
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Result.failure(
+                    IllegalStateException(
+                        t.message ?: "Unable to read document safely. The file may be corrupted or inaccessible.",
+                        t
+                    )
+                )
+            }
+        }
 
     suspend fun parseBookContent(book: Book): Result<ParsedBookContent> = withContext(Dispatchers.IO) {
         try {
             val uri = Uri.parse(book.uriString)
-            when (val validation = SafUriValidator.validateSafUri(uri, book.title)) {
+            when (val validation = SafUriValidator.validateSafUri(uri, book.displayName)) {
                 is UriValidationResult.Invalid -> {
                     return@withContext Result.failure(SecurityException(validation.reason))
                 }
@@ -167,25 +234,6 @@ class DocumentParserEngine(private val context: Context) {
         }
     }
 
-    private fun inspectPdfMetadata(
-        uri: Uri,
-        displayName: String,
-        sizeBytes: Long,
-        now: Long
-    ): Book {
-        val pageCount = readPdfPageCount(uri).coerceAtLeast(1)
-        return Book(
-            title = displayName.substringBeforeLast('.').ifBlank { displayName },
-            author = "PDF Document",
-            uriString = uri.toString(),
-            format = BookFormat.PDF,
-            fileSizeBytes = sizeBytes,
-            totalUnits = pageCount,
-            addedAtEpochMs = now,
-            lastOpenedAtEpochMs = now
-        )
-    }
-
     private fun readPdfPageCount(uri: Uri): Int {
         val pfd = context.contentResolver.openFileDescriptor(uri, "r")
             ?: throw IllegalStateException("Unable to open PDF descriptor.")
@@ -194,25 +242,6 @@ class DocumentParserEngine(private val context: Context) {
                 renderer.pageCount
             }
         }
-    }
-
-    private fun inspectEpubMetadata(
-        uri: Uri,
-        displayName: String,
-        sizeBytes: Long,
-        now: Long
-    ): Book {
-        val parsed = parseEpubContent(uri, displayName.substringBeforeLast('.'))
-        return Book(
-            title = parsed.title,
-            author = parsed.author,
-            uriString = uri.toString(),
-            format = BookFormat.EPUB,
-            fileSizeBytes = sizeBytes,
-            totalUnits = parsed.chapters.size.coerceAtLeast(1),
-            addedAtEpochMs = now,
-            lastOpenedAtEpochMs = now
-        )
     }
 
     private fun parseEpubContent(uri: Uri, fallbackTitle: String): ParsedBookContent.Reflowable {

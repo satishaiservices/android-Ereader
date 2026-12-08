@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,6 +42,8 @@ import androidx.navigation.navArgument
 import `in`.satishyadav.epustak.core.di.AppContainer
 import `in`.satishyadav.epustak.domain.model.ThemeMode
 import `in`.satishyadav.epustak.presentation.components.EPustakLogo
+import `in`.satishyadav.epustak.presentation.dictionary.DictionaryScreen
+import `in`.satishyadav.epustak.presentation.dictionary.DictionaryViewModel
 import `in`.satishyadav.epustak.presentation.library.LibraryScreen
 import `in`.satishyadav.epustak.presentation.library.LibraryViewModel
 import `in`.satishyadav.epustak.presentation.reader.ReaderScreen
@@ -51,9 +54,10 @@ import `in`.satishyadav.epustak.presentation.theme.EPustakTheme
 
 object Routes {
     const val LIBRARY = "library"
+    const val DICTIONARY = "dictionary"
     const val SETTINGS = "settings"
-    const val READER = "reader/{bookId}"
-    fun reader(bookId: Long) = "reader/$bookId"
+    const val READER = "reader/{fileHash}"
+    fun reader(fileHash: String) = "reader/$fileHash"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +75,8 @@ fun EPustakNavGraph(
 
     val topDestinations = listOf(
         Triple(Routes.LIBRARY, "Library", Icons.AutoMirrored.Rounded.MenuBook),
-        Triple(Routes.SETTINGS, "Themes & Settings", Icons.Rounded.Settings)
+        Triple(Routes.DICTIONARY, "Dictionary", Icons.Rounded.Search),
+        Triple(Routes.SETTINGS, "Settings", Icons.Rounded.Settings)
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -177,15 +182,25 @@ fun EPustakNavGraph(
                             factory = LibraryViewModel.Factory(
                                 observeLibraryUseCase = container.observeLibraryUseCase,
                                 importBookUseCase = container.importBookUseCase,
+                                importMultipleBooksUseCase = container.importMultipleBooksUseCase,
                                 bookRepository = container.bookRepository
                             )
                         )
                         LibraryScreen(
                             viewModel = libraryVm,
-                            onOpenBook = { bookId ->
-                                navController.navigate(Routes.reader(bookId))
+                            onOpenBook = { fileHash ->
+                                navController.navigate(Routes.reader(fileHash))
                             }
                         )
+                    }
+
+                    composable(Routes.DICTIONARY) {
+                        val dictVm: DictionaryViewModel = viewModel(
+                            factory = DictionaryViewModel.Factory(
+                                dictionaryRepository = container.dictionaryRepository
+                            )
+                        )
+                        DictionaryScreen(viewModel = dictVm)
                     }
 
                     composable(Routes.SETTINGS) {
@@ -201,15 +216,17 @@ fun EPustakNavGraph(
                     composable(
                         route = Routes.READER,
                         arguments = listOf(
-                            navArgument("bookId") { type = NavType.LongType }
+                            navArgument("fileHash") { type = NavType.StringType }
                         )
                     ) { entry ->
-                        val bookId = entry.arguments?.getLong("bookId") ?: 0L
+                        val fileHash = entry.arguments?.getString("fileHash").orEmpty()
                         val readerVm: ReaderViewModel = viewModel(
                             factory = ReaderViewModel.Factory(
-                                bookId = bookId,
+                                fileHash = fileHash,
+                                appScope = container.appScope,
                                 bookRepository = container.bookRepository,
                                 preferencesRepository = container.preferencesRepository,
+                                dictionaryRepository = container.dictionaryRepository,
                                 openBookContentUseCase = container.openBookContentUseCase,
                                 updateReadingProgressUseCase = container.updateReadingProgressUseCase
                             )

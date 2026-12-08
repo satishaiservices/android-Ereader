@@ -62,7 +62,22 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+val wordnetData by configurations.creating
+
+val generateOfflineDictionary by tasks.registering(GenerateDictionaryTask::class) {
+    group = "epustak"
+    description = "Compiles ~120,000-word offline WordNet 3.1 SQLite dictionary into app assets."
+    wordnetClasspath.from(wordnetData)
+    outputDbFile.set(layout.projectDirectory.file("src/main/assets/dictionary.db"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(generateOfflineDictionary)
+}
+
 dependencies {
+    wordnetData("net.sf.extjwnl:extjwnl-data-wn31:1.2")
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.documentfile)

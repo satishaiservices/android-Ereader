@@ -28,13 +28,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -42,16 +48,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -76,18 +87,35 @@ private val SUPPORTED_MIME_TYPES = arrayOf(
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
-    onOpenBook: (Long) -> Unit,
+    onOpenBook: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = EPustakTheme.palette
     val snackbarHostState = remember { SnackbarHostState() }
+    var showImportMenu by remember { mutableStateOf(false) }
 
-    val documentPicker = rememberLauncherForActivityResult(
+    val singleDocumentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            viewModel.importBookFromUri(uri.toString())
+            viewModel.importSingleUri(uri.toString())
+        }
+    }
+
+    val multiDocumentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.importMultipleUris(uris.map { it.toString() })
+        }
+    }
+
+    val folderTreePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.importFolderTree(treeUri.toString())
         }
     }
 
@@ -104,13 +132,44 @@ fun LibraryScreen(
         containerColor = palette.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { documentPicker.launch(SUPPORTED_MIME_TYPES) },
-                containerColor = palette.primary,
-                contentColor = palette.onPrimary,
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Import Book") }
-            )
+            Box {
+                ExtendedFloatingActionButton(
+                    onClick = { showImportMenu = true },
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary,
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Add Books") }
+                )
+                DropdownMenu(
+                    expanded = showImportMenu,
+                    onDismissRequest = { showImportMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Open Single File") },
+                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        onClick = {
+                            showImportMenu = false
+                            singleDocumentPicker.launch(SUPPORTED_MIME_TYPES)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Select Multiple Files") },
+                        leadingIcon = { Icon(Icons.Rounded.FileCopy, contentDescription = null) },
+                        onClick = {
+                            showImportMenu = false
+                            multiDocumentPicker.launch(SUPPORTED_MIME_TYPES)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Browse & Scan Folder") },
+                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                        onClick = {
+                            showImportMenu = false
+                            folderTreePicker.launch(null)
+                        }
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -125,13 +184,38 @@ fun LibraryScreen(
                 )
             }
 
+            PrimaryTabRow(
+                selectedTabIndex = uiState.activeTab.ordinal,
+                containerColor = palette.surface,
+                contentColor = palette.primary
+            ) {
+                LibraryTab.entries.forEach { tab ->
+                    val label = when (tab) {
+                        LibraryTab.RECENT -> "Recent"
+                        LibraryTab.FAVORITES -> "Favorites (${uiState.favoriteBookCount})"
+                        LibraryTab.ALL_FILES -> "All (${uiState.totalBookCount})"
+                    }
+                    Tab(
+                        selected = uiState.activeTab == tab,
+                        onClick = { viewModel.selectTab(tab) },
+                        text = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search library by title or author") },
+                placeholder = { Text("Search title, author, or filename") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (uiState.searchQuery.isNotEmpty()) {
@@ -169,11 +253,13 @@ fun LibraryScreen(
 
             if (uiState.books.isEmpty()) {
                 EmptyLibraryState(
-                    onImportClick = { documentPicker.launch(SUPPORTED_MIME_TYPES) },
+                    activeTab = uiState.activeTab,
+                    onPickSingle = { singleDocumentPicker.launch(SUPPORTED_MIME_TYPES) },
+                    onPickFolder = { folderTreePicker.launch(null) },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                val recentBook = uiState.books.firstOrNull()
+                val heroBook = uiState.recentHighlightBook
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 260.dp),
                     contentPadding = PaddingValues(
@@ -186,20 +272,26 @@ fun LibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (recentBook != null && uiState.searchQuery.isBlank() && uiState.selectedFormat == null) {
+                    if (uiState.activeTab == LibraryTab.RECENT &&
+                        heroBook != null &&
+                        uiState.searchQuery.isBlank() &&
+                        uiState.selectedFormat == null
+                    ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             ContinueReadingCard(
-                                book = recentBook,
-                                onClick = { onOpenBook(recentBook.id) }
+                                book = heroBook,
+                                onClick = { onOpenBook(heroBook.fileHash) },
+                                onToggleFavorite = { viewModel.toggleFavorite(heroBook) }
                             )
                         }
                     }
 
-                    items(uiState.books, key = { it.id }) { book ->
+                    items(uiState.books, key = { it.fileHash }) { book ->
                         BookCard(
                             book = book,
-                            onClick = { onOpenBook(book.id) },
-                            onDelete = { viewModel.removeBook(book.id) }
+                            onClick = { onOpenBook(book.fileHash) },
+                            onToggleFavorite = { viewModel.toggleFavorite(book) },
+                            onDelete = { viewModel.removeBook(book.fileHash) }
                         )
                     }
                 }
@@ -211,7 +303,8 @@ fun LibraryScreen(
 @Composable
 private fun ContinueReadingCard(
     book: Book,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
 ) {
     val palette = EPustakTheme.palette
     Card(
@@ -232,7 +325,7 @@ private fun ContinueReadingCard(
                     color = palette.primary.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "CONTINUE READING",
+                        text = "RESUME READING",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.primary,
                         fontWeight = FontWeight.Bold,
@@ -246,8 +339,15 @@ private fun ContinueReadingCard(
                     color = palette.primary,
                     fontWeight = FontWeight.Bold
                 )
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = if (book.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (book.isFavorite) "Remove favorite" else "Mark favorite",
+                        tint = palette.primary
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = book.title,
                 style = MaterialTheme.typography.titleLarge,
@@ -256,7 +356,7 @@ private fun ContinueReadingCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${book.author} • ${book.format.label}",
+                text = "${book.author} • ${book.format.label} • Pos ${book.lastPositionIndex + 1}/${book.totalPagesOrChapters}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.secondaryText,
                 maxLines = 1,
@@ -277,6 +377,7 @@ private fun ContinueReadingCard(
 private fun BookCard(
     book: Book,
     onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = EPustakTheme.palette
@@ -323,6 +424,13 @@ private fun BookCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = if (book.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (book.isFavorite) "Unfavorite" else "Favorite",
+                        tint = if (book.isFavorite) palette.primary else palette.secondaryText
+                    )
+                }
                 IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
@@ -342,7 +450,7 @@ private fun BookCard(
                     label = { Text(book.format.label) }
                 )
                 Text(
-                    text = "${book.currentUnitIndex + 1}/${book.totalUnits} • ${(book.progressPercent * 100).roundToInt()}%",
+                    text = "${book.lastPositionIndex + 1}/${book.totalPagesOrChapters} • ${(book.progressPercent * 100).roundToInt()}%",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.secondaryText
                 )
@@ -353,7 +461,9 @@ private fun BookCard(
 
 @Composable
 private fun EmptyLibraryState(
-    onImportClick: () -> Unit,
+    activeTab: LibraryTab,
+    onPickSingle: () -> Unit,
+    onPickFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = EPustakTheme.palette
@@ -361,48 +471,60 @@ private fun EmptyLibraryState(
         modifier = modifier.padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                imageVector = if (activeTab == LibraryTab.FAVORITES) Icons.Rounded.StarBorder else Icons.AutoMirrored.Rounded.MenuBook,
                 contentDescription = null,
                 tint = palette.primary,
                 modifier = Modifier.size(64.dp)
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
-                text = "Your Offline Bookshelf is Empty",
+                text = when (activeTab) {
+                    LibraryTab.FAVORITES -> "No Favorite Books Yet"
+                    LibraryTab.RECENT, LibraryTab.ALL_FILES -> "Your Offline Bookshelf is Empty"
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 color = palette.text
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Open EPUB, PDF, TXT, Markdown, or HTML documents directly from device storage. Zero network permissions, zero tracking.",
+                text = when (activeTab) {
+                    LibraryTab.FAVORITES -> "Tap the star icon on any book in Recent or All Files to pin it here."
+                    else -> "Import EPUB, PDF, TXT, Markdown, or HTML books or scan a local folder via SAF."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.secondaryText
             )
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Lock,
-                    contentDescription = null,
-                    tint = palette.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Validated SAF Storage • Offline Only",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.primary
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onImportClick) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Select Document")
+            if (activeTab != LibraryTab.FAVORITES) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "SHA-256 Deduplicated • Persistent SAF Access",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primary
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = onPickSingle) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pick File")
+                    }
+                    OutlinedButton(onClick = onPickFolder) {
+                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scan Folder")
+                    }
+                }
             }
         }
     }

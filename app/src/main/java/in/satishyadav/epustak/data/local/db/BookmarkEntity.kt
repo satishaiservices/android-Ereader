@@ -11,26 +11,28 @@ import `in`.satishyadav.epustak.domain.model.Bookmark
     foreignKeys = [
         ForeignKey(
             entity = BookEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["bookId"],
+            parentColumns = ["fileHash"],
+            childColumns = ["fileHash"],
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["bookId"])]
+    indices = [Index(value = ["fileHash"])]
 )
 data class BookmarkEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
-    val bookId: Long,
+    val fileHash: String,
     val unitIndex: Int,
+    val scrollOffset: Float,
     val label: String,
     val excerpt: String,
     val createdAtEpochMs: Long
 ) {
     fun toDomain(): Bookmark = Bookmark(
         id = id,
-        bookId = bookId,
+        fileHash = fileHash,
         unitIndex = unitIndex,
+        scrollOffset = scrollOffset,
         label = label,
         excerpt = excerpt,
         createdAtEpochMs = createdAtEpochMs

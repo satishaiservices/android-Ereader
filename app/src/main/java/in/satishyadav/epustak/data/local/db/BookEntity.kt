@@ -4,56 +4,62 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import `in`.satishyadav.epustak.domain.model.Book
-import `in`.satishyadav.epustak.domain.model.BookFormat
 
 @Entity(
     tableName = "books",
-    indices = [Index(value = ["uriString"], unique = true)]
+    indices = [
+        Index(value = ["uriString"]),
+        Index(value = ["lastOpenedEpochMs"]),
+        Index(value = ["isFavorite"])
+    ]
 )
 data class BookEntity(
-    @PrimaryKey(autoGenerate = true)
-    val id: Long = 0L,
+    @PrimaryKey
+    val fileHash: String,
+    val uriString: String,
+    val displayName: String,
+    val fileExtension: String,
+    val fileSizeBytes: Long,
     val title: String,
     val author: String,
-    val uriString: String,
-    val formatName: String,
-    val fileSizeBytes: Long,
-    val totalUnits: Int,
-    val currentUnitIndex: Int,
-    val scrollOffset: Int,
-    val progressPercent: Float,
-    val addedAtEpochMs: Long,
-    val lastOpenedAtEpochMs: Long
+    val totalPagesOrChapters: Int,
+    val lastPositionIndex: Int,
+    val lastScrollOffset: Float,
+    val isFavorite: Boolean,
+    val lastOpenedEpochMs: Long,
+    val dateAddedEpochMs: Long
 ) {
     fun toDomain(): Book = Book(
-        id = id,
+        fileHash = fileHash,
+        uriString = uriString,
+        displayName = displayName,
+        fileExtension = fileExtension,
+        fileSizeBytes = fileSizeBytes,
         title = title,
         author = author,
-        uriString = uriString,
-        format = runCatching { BookFormat.valueOf(formatName) }.getOrDefault(BookFormat.UNKNOWN),
-        fileSizeBytes = fileSizeBytes,
-        totalUnits = totalUnits,
-        currentUnitIndex = currentUnitIndex,
-        scrollOffset = scrollOffset,
-        progressPercent = progressPercent,
-        addedAtEpochMs = addedAtEpochMs,
-        lastOpenedAtEpochMs = lastOpenedAtEpochMs
+        totalPagesOrChapters = totalPagesOrChapters,
+        lastPositionIndex = lastPositionIndex,
+        lastScrollOffset = lastScrollOffset,
+        isFavorite = isFavorite,
+        lastOpenedEpochMs = lastOpenedEpochMs,
+        dateAddedEpochMs = dateAddedEpochMs
     )
 
     companion object {
         fun fromDomain(book: Book): BookEntity = BookEntity(
-            id = book.id,
+            fileHash = book.fileHash,
+            uriString = book.uriString,
+            displayName = book.displayName,
+            fileExtension = book.fileExtension,
+            fileSizeBytes = book.fileSizeBytes,
             title = book.title,
             author = book.author,
-            uriString = book.uriString,
-            formatName = book.format.name,
-            fileSizeBytes = book.fileSizeBytes,
-            totalUnits = book.totalUnits,
-            currentUnitIndex = book.currentUnitIndex,
-            scrollOffset = book.scrollOffset,
-            progressPercent = book.progressPercent,
-            addedAtEpochMs = book.addedAtEpochMs,
-            lastOpenedAtEpochMs = book.lastOpenedAtEpochMs
+            totalPagesOrChapters = book.totalPagesOrChapters,
+            lastPositionIndex = book.lastPositionIndex,
+            lastScrollOffset = book.lastScrollOffset.coerceIn(0f, 1f),
+            isFavorite = book.isFavorite,
+            lastOpenedEpochMs = book.lastOpenedEpochMs,
+            dateAddedEpochMs = book.dateAddedEpochMs
         )
     }
 }

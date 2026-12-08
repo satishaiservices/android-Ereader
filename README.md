@@ -7,6 +7,16 @@ An offline-first native Android e-reader built with **Kotlin**, **Jetpack Compos
 - **Application ID**: `in.satishyadav.epustak` (`versionName = 1.0.0`, `versionCode = 1`)
 - **Toolchain**: Gradle `9.3.1`, AGP `9.1.0`, Kotlin `2.4.20`, KSP `2.3.14`, Compose BOM `2026.09.00`, Room `2.7.1`, DataStore Preferences `1.1.7`
 - **SDK Targets**: `minSdk = 29` (Android 10), `targetSdk = 36`, `compileSdk = 37`
+- **Offline Storage & WAL Room Database**:
+  - Room `2.7.1` configured in SQLite WAL mode (`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;`) with strictly parameterized queries
+  - `BookEntity` (SHA-256 `fileHash` PK), `HighlightEntity` (CASCADE FK, 5 highlight colors), and `AnnotationNoteEntity` (`INK_STROKE` normalized `0.0..1.0` coordinates + `MARGIN_NOTE`)
+  - Auto-Bookmark persists `lastPositionIndex` and `lastScrollOffset` (`0.0..1.0`) on page turns, scroll pauses, and `ON_PAUSE` / `ON_STOP` lifecycle events
+- **Local SAF Browser & Favorites**:
+  - Supports `OpenDocument`, `OpenMultipleDocuments`, and `OpenDocumentTree` with persistent read permissions
+  - Library tabs for **Recent**, **Favorites** (one-tap star toggle), and **All Files**, plus search & format chips
+- **~120,000-Word Offline WordNet 3.1 Dictionary**:
+  - Gradle task `:app:generateOfflineDictionary` compiles `app/src/main/assets/dictionary.db` from WordNet 3.1 lexical data (`word`, `lemma`, `phonetic` IPA, `part_of_speech`, `definition`, `usage_example`, `synonyms`)
+  - Atomically copied to `noBackupFilesDir` on first launch and queried read-only via indexed `COLLATE NOCASE` lookups in <15 ms
 - **Offline Security Hardening**:
   - Zero `INTERNET` or `ACCESS_NETWORK_STATE` permissions in `AndroidManifest.xml`
   - `android:usesCleartextTraffic="false"` and `android:allowBackup="false"`

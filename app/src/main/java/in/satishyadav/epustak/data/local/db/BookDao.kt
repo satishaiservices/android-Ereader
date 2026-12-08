@@ -8,50 +8,94 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BookDao {
-    @Query("SELECT * FROM books ORDER BY lastOpenedAtEpochMs DESC, addedAtEpochMs DESC")
+    @Query("SELECT * FROM books ORDER BY lastOpenedEpochMs DESC, dateAddedEpochMs DESC")
     fun observeAllBooks(): Flow<List<BookEntity>>
 
-    @Query("SELECT * FROM books WHERE id = :bookId LIMIT 1")
-    fun observeBookById(bookId: Long): Flow<BookEntity?>
+    @Query("SELECT * FROM books WHERE isFavorite = 1 ORDER BY lastOpenedEpochMs DESC, dateAddedEpochMs DESC")
+    fun observeFavoriteBooks(): Flow<List<BookEntity>>
 
-    @Query("SELECT * FROM books WHERE uriString = :uriString LIMIT 1")
-    suspend fun findByUri(uriString: String): BookEntity?
+    @Query("SELECT * FROM books WHERE fileHash = :fileHash LIMIT 1")
+    fun observeBookByHash(fileHash: String): Flow<BookEntity?>
+
+    @Query("SELECT * FROM books WHERE fileHash = :fileHash LIMIT 1")
+    suspend fun findByHash(fileHash: String): BookEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertBook(book: BookEntity): Long
+    suspend fun upsertBook(book: BookEntity)
 
     @Query(
         """
-        UPDATE books 
-        SET currentUnitIndex = :unitIndex,
-            scrollOffset = :scrollOffset,
-            totalUnits = :totalUnits,
-            progressPercent = :progressPercent,
-            lastOpenedAtEpochMs = :openedAtMs
-        WHERE id = :bookId
+        UPDATE books
+        SET uriString = :uriString,
+            displayName = :displayName,
+            lastOpenedEpochMs = :openedAtMs
+        WHERE fileHash = :fileHash
         """
     )
-    suspend fun updateProgress(
-        bookId: Long,
-        unitIndex: Int,
-        scrollOffset: Int,
-        totalUnits: Int,
-        progressPercent: Float,
+    suspend fun refreshUriAndOpened(
+        fileHash: String,
+        uriString: String,
+        displayName: String,
         openedAtMs: Long
     )
 
-    @Query("DELETE FROM books WHERE id = :bookId")
-    suspend fun deleteBookById(bookId: Long)
+    @Query(
+        """
+        UPDATE books
+        SET lastPositionIndex = :positionIndex,
+            lastScrollOffset = :scrollOffset,
+            totalPagesOrChapters = :totalUnits,
+            lastOpenedEpochMs = :openedAtMs
+        WHERE fileHash = :fileHash
+        """
+    )
+    suspend fun updateAutoBookmark(
+        fileHash: String,
+        positionIndex: Int,
+        scrollOffset: Float,
+        totalUnits: Int,
+        openedAtMs: Long
+    )
+
+    @Query("UPDATE books SET isFavorite = :isFavorite WHERE fileHash = :fileHash")
+    suspend fun setFavorite(fileHash: String, isFavorite: Boolean)
+
+    @Query("DELETE FROM books WHERE fileHash = :fileHash")
+    suspend fun deleteBookByHash(fileHash: String)
 }
 
 @Dao
 interface BookmarkDao {
-    @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY unitIndex ASC, createdAtEpochMs DESC")
-    fun observeBookmarksForBook(bookId: Long): Flow<List<BookmarkEntity>>
+    @Query("SELECT * FROM bookmarks WHERE fileHash = :fileHash ORDER BY unitIndex ASC, createdAtEpochMs DESC")
+    fun observeBookmarksForBook(fileHash: String): Flow<List<BookmarkEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBookmark(bookmark: BookmarkEntity): Long
 
     @Query("DELETE FROM bookmarks WHERE id = :bookmarkId")
     suspend fun deleteBookmarkById(bookmarkId: Long)
+}
+
+@Dao
+interface HighlightDao {
+    @Query("SELECT * FROM highlights WHERE fileHash = :fileHash ORDER BY sectionIndex ASC, startOffset ASC")
+    fun observeHighlightsForBook(fileHash: String): Flow<List<HighlightEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHighlight(highlight: HighlightEntity): Long
+
+    @Query("DELETE FROM highlights WHERE id = :highlightId")
+    suspend fun deleteHighlightById(highlightId: Long)
+}
+
+@Dao
+interface AnnotationNoteDao {
+    @Query("SELECT * FROM annotation_notes WHERE fileHash = :fileHash ORDER BY sectionIndex ASC, createdAtEpochMs DESC")
+    fun observeAnnotationsForBook(fileHash: String): Flow<List<AnnotationNoteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAnnotation(annotation: AnnotationNoteEntity): Long
+
+    @Query("DELETE FROM annotation_notes WHERE id = :annotationId")
+    suspend fun deleteAnnotationById(annotationId: Long)
 }

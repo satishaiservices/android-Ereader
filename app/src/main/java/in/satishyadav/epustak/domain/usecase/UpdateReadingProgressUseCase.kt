@@ -6,14 +6,14 @@ class UpdateReadingProgressUseCase(
     private val bookRepository: BookRepository
 ) {
     suspend operator fun invoke(
-        bookId: Long,
-        unitIndex: Int,
-        scrollOffset: Int,
+        fileHash: String,
+        positionIndex: Int,
+        scrollOffset: Float,
         totalUnits: Int
     ) {
-        bookRepository.updateReadingProgress(
-            bookId = bookId,
-            unitIndex = unitIndex,
+        bookRepository.updateAutoBookmark(
+            fileHash = fileHash,
+            positionIndex = positionIndex,
             scrollOffset = scrollOffset,
             totalUnits = totalUnits
         )
