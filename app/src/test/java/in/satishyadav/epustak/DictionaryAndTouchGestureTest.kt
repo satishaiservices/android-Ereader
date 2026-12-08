@@ -228,7 +228,7 @@ class DictionaryAndTouchGestureTest {
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
-        assertEquals("Dragging must not trigger dictionary popup", heldAfterLongPress, heldWords.size)
+        assertTrue("Dragging must not trigger dictionary popup", heldWords.size == heldAfterLongPress)
         assertEquals(1, tapCount)
     }
 }
