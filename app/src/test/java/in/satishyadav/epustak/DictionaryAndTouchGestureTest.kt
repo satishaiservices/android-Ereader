@@ -6,10 +6,13 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
@@ -20,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import `in`.satishyadav.epustak.data.local.dictionary.OfflineDictionaryRepositoryImpl
 import `in`.satishyadav.epustak.presentation.components.KindleInteractableText
+import `in`.satishyadav.epustak.presentation.components.stationaryHoldObserver
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -145,10 +149,39 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
-    fun `stationary_3 1500ms stationary hold triggers dictionary word lookup`() {
+    fun `stationary_3a observer fires stationary hold callback at 1500ms`() {
+        var tapCount = 0
+        val heldPositions = mutableListOf<Offset>()
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .size(160.dp)
+                    .testTag("holdTarget")
+                    .stationaryHoldObserver(
+                        key = "target",
+                        onQuickTap = { tapCount++ },
+                        onStationaryHold = { heldPositions += it }
+                    )
+            )
+        }
+
+        composeTestRule.onNodeWithTag("holdTarget").performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms stationary hold must invoke onStationaryHold", heldPositions.isNotEmpty())
+        assertEquals(0, tapCount)
+    }
+
+    @Test
+    fun `stationary_3b 1500ms stationary hold triggers dictionary word lookup`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
-        val sampleText = "Reading books offline is remarkably fast"
+        val sampleText = "Reading books offline"
 
         composeTestRule.setContent {
             Box(
@@ -159,7 +192,7 @@ class DictionaryAndTouchGestureTest {
                 SelectionContainer {
                     KindleInteractableText(
                         text = AnnotatedString(sampleText),
-                        style = TextStyle(fontSize = 20.sp),
+                        style = TextStyle(fontSize = 14.sp),
                         onQuickTap = { tapCount++ },
                         onWordHeld = { heldWords += it }
                     )
@@ -182,7 +215,7 @@ class DictionaryAndTouchGestureTest {
     fun `stationary_4 combined tap drag and 1500ms hold flow`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
-        val sampleText = "Reading books offline is remarkably fast"
+        val sampleText = "Reading books offline"
 
         composeTestRule.setContent {
             Box(
@@ -193,7 +226,7 @@ class DictionaryAndTouchGestureTest {
                 SelectionContainer {
                     KindleInteractableText(
                         text = AnnotatedString(sampleText),
-                        style = TextStyle(fontSize = 20.sp),
+                        style = TextStyle(fontSize = 14.sp),
                         onQuickTap = { tapCount++ },
                         onWordHeld = { heldWords += it }
                     )
@@ -216,7 +249,7 @@ class DictionaryAndTouchGestureTest {
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(centerLeft)
             advanceEventTime(450)
-            moveBy(Offset(140f, 0f))
+            moveBy(Offset(100f, 0f))
             advanceEventTime(1300)
             up()
         }
