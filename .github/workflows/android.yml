@@ -23,15 +23,14 @@ jobs:
           java-version: '21'
 
       - name: Set up Android SDK (API 37)
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-37.0
-            build-tools;37.0.0
+          packages: ''
 
-      - name: Ensure API 37 platform symlink
+      - name: Install Android 37 SDK & Build Tools
         run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
           cd "$ANDROID_HOME/platforms"
           if [ -d "android-37.0" ] && [ ! -e "android-37" ]; then
             ln -s android-37.0 android-37
