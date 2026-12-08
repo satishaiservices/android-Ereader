@@ -173,6 +173,51 @@ class DictionaryAndTouchGestureTest {
 
     @Suppress("DEPRECATION")
     @Test
+    fun `stationary_C tap then 1500ms hold inside SelectionContainer`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalTextToolbar provides noopTextToolbar()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                    SelectionContainer {
+                        KindleInteractableText(
+                            text = AnnotatedString(sampleText),
+                            style = TextStyle(fontSize = 14.sp),
+                            onQuickTap = { tapCount++ },
+                            onWordHeld = { heldWords += it }
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(100)
+            up()
+        }
+        composeTestRule.mainClock.advanceTimeBy(500)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        composeTestRule.waitForIdle()
+        assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(1, tapCount)
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        composeTestRule.mainClock.advanceTimeBy(500)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms stationary hold must trigger word lookup after quick tap", heldWords.isNotEmpty())
+        assertEquals(1, tapCount)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
     fun `stationary 1500ms hold triggers dictionary popup without breaking taps or drag selection`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
