@@ -120,8 +120,7 @@ class DictionaryAndTouchGestureTest {
             advanceEventTime(100)
             up()
         }
-        composeTestRule.mainClock.advanceTimeBy(500)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
@@ -133,8 +132,7 @@ class DictionaryAndTouchGestureTest {
             advanceEventTime(1300)
             up()
         }
-        composeTestRule.mainClock.advanceTimeBy(500)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
