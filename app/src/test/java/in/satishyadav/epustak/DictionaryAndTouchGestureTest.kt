@@ -245,6 +245,34 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    fun `stationary_3g bare SelectionContainer handles 1600ms press without crash`() {
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                SelectionContainer {
+                    androidx.compose.material3.Text(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 14.sp)
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
     fun `stationary_3e box inside SelectionContainer fires hold at 1500ms`() {
         val heldPositions = mutableListOf<Offset>()
 
