@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -202,7 +203,7 @@ class DictionaryAndTouchGestureTest {
             advanceEventTime(100)
             up()
         }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
         assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
@@ -213,7 +214,7 @@ class DictionaryAndTouchGestureTest {
             advanceEventTime(1600)
             up()
         }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
         assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
         val heldAfterLongPress = heldWords.size
@@ -226,7 +227,7 @@ class DictionaryAndTouchGestureTest {
             advanceEventTime(1300)
             up()
         }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
         assertTrue("Dragging must not trigger dictionary popup", heldWords.size == heldAfterLongPress)
         assertEquals(1, tapCount)
