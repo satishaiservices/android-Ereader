@@ -122,37 +122,7 @@ class DictionaryAndTouchGestureTest {
             }
         }
 
-        // Scenario 0: Quick tap (< 1500ms) + Dragging (> touchSlop) inside SelectionContainer
-        composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(center)
-            advanceEventTime(100)
-            up()
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        composeTestRule.waitForIdle()
-        assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
-        assertEquals(1, tapCount)
-
-        composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(centerLeft)
-            advanceEventTime(450)
-            moveBy(Offset(100f, 0f))
-            advanceEventTime(1300)
-            up()
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        composeTestRule.waitForIdle()
-        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
-        assertEquals(1, tapCount)
-
-        // Scenario 1: Fresh SelectionContainer — quick tap followed by 1500ms stationary hold
-        scenario = 1
-        tapCount = 0
-        heldWords.clear()
-        composeTestRule.mainClock.advanceTimeBy(500)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
-        composeTestRule.waitForIdle()
-
+        // Scenario 0: Quick tap (< 1500ms) followed by 1500ms stationary hold inside SelectionContainer
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(center)
             advanceEventTime(100)
@@ -174,5 +144,25 @@ class DictionaryAndTouchGestureTest {
         composeTestRule.waitForIdle()
         assertTrue("1500ms stationary hold must trigger word lookup after quick tap", heldWords.isNotEmpty())
         assertEquals(1, tapCount)
+
+        // Scenario 1: Fresh SelectionContainer — dragging (> touchSlop) cancels 1500ms hold cleanly
+        scenario = 1
+        tapCount = 0
+        heldWords.clear()
+        composeTestRule.mainClock.advanceTimeBy(500)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(centerLeft)
+            advanceEventTime(450)
+            moveBy(Offset(100f, 0f))
+            advanceEventTime(1300)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(0, tapCount)
     }
 }
