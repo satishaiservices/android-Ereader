@@ -167,7 +167,7 @@ object PresentationParser {
 
                 val notesText = runCatching {
                     slide.notes?.shapes
-                        ?.filterIsInstance<XSLFTextShape>()
+                        ?.filterIsInstance<HSLFTextShape>()
                         ?.flatMap { it.textParagraphs }
                         ?.joinToString("\n") { p -> p.textRuns.joinToString("") { it.rawText.orEmpty() } }
                         ?.trim()

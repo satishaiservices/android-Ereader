@@ -45,8 +45,11 @@ jobs:
       - name: Build Offline 120k-Word Dictionary DB
         run: gradle generateOfflineDictionary --no-daemon --stacktrace
 
-      - name: Run QA Unit Tests & Android Lint
-        run: gradle testDebugUnitTest lintDebug --no-daemon --stacktrace
+      - name: Run QA Unit Tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Run Android Lint
+        run: gradle lintDebug --no-daemon --stacktrace
 
       - name: Build Debug & Release APKs
         run: gradle assembleDebug assembleRelease --no-daemon --stacktrace

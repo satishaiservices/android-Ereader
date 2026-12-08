@@ -98,13 +98,15 @@ fun Modifier.stationaryHoldObserver(
     onStationaryHold: (Offset) -> Unit
 ): Modifier = pointerInput(key) {
     val touchSlop = viewConfiguration.touchSlop
+    val pointerScope = this
     kotlinx.coroutines.coroutineScope {
-        awaitEachGesture {
+        val coroutineScope = this
+        pointerScope.awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val downPos = down.position
             var cancelled = false
 
-            val holdJob = launch {
+            val holdJob = coroutineScope.launch {
                 delay(holdDurationMs)
                 if (!cancelled) {
                     onStationaryHold(downPos)
