@@ -60,8 +60,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.satishyadav.epustak.domain.model.Book
 import `in`.satishyadav.epustak.domain.model.BookFormat
+import `in`.satishyadav.epustak.presentation.dictionary.DictionaryScreen
+import `in`.satishyadav.epustak.presentation.dictionary.DictionaryViewModel
 import `in`.satishyadav.epustak.presentation.theme.EPustakTheme
 import kotlin.math.roundToInt
 
@@ -80,6 +84,7 @@ private val SUPPORTED_MIME_TYPES = arrayOf("*/*")
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
+    dictionaryViewModel: DictionaryViewModel,
     onOpenBook: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -87,6 +92,7 @@ fun LibraryScreen(
     val palette = EPustakTheme.palette
     val snackbarHostState = remember { SnackbarHostState() }
     var showImportMenu by remember { mutableStateOf(false) }
+    var showDictionaryTab by rememberSaveable { mutableIntStateOf(0) }
 
     val singleDocumentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -120,47 +126,51 @@ fun LibraryScreen(
         }
     }
 
+    val selectedTabIndex = if (showDictionaryTab == 1) 3 else uiState.activeTab.ordinal
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = palette.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            Box {
-                ExtendedFloatingActionButton(
-                    onClick = { showImportMenu = true },
-                    containerColor = palette.primary,
-                    contentColor = palette.onPrimary,
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Add Books") }
-                )
-                DropdownMenu(
-                    expanded = showImportMenu,
-                    onDismissRequest = { showImportMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Open Single File") },
-                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        onClick = {
-                            showImportMenu = false
-                            singleDocumentPicker.launch(SUPPORTED_MIME_TYPES)
-                        }
+            if (showDictionaryTab == 0) {
+                Box {
+                    ExtendedFloatingActionButton(
+                        onClick = { showImportMenu = true },
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Add Books") }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Select Multiple Files") },
-                        leadingIcon = { Icon(Icons.Rounded.FileCopy, contentDescription = null) },
-                        onClick = {
-                            showImportMenu = false
-                            multiDocumentPicker.launch(SUPPORTED_MIME_TYPES)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Browse & Scan Folder") },
-                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
-                        onClick = {
-                            showImportMenu = false
-                            folderTreePicker.launch(null)
-                        }
-                    )
+                    DropdownMenu(
+                        expanded = showImportMenu,
+                        onDismissRequest = { showImportMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Open Single File") },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            onClick = {
+                                showImportMenu = false
+                                singleDocumentPicker.launch(SUPPORTED_MIME_TYPES)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Select Multiple Files") },
+                            leadingIcon = { Icon(Icons.Rounded.FileCopy, contentDescription = null) },
+                            onClick = {
+                                showImportMenu = false
+                                multiDocumentPicker.launch(SUPPORTED_MIME_TYPES)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Browse & Scan Folder") },
+                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                            onClick = {
+                                showImportMenu = false
+                                folderTreePicker.launch(null)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -178,7 +188,7 @@ fun LibraryScreen(
             }
 
             PrimaryTabRow(
-                selectedTabIndex = uiState.activeTab.ordinal,
+                selectedTabIndex = selectedTabIndex,
                 containerColor = palette.surface,
                 contentColor = palette.primary
             ) {
@@ -189,111 +199,117 @@ fun LibraryScreen(
                         LibraryTab.ALL_FILES -> "All (${uiState.totalBookCount})"
                     }
                     Tab(
-                        selected = uiState.activeTab == tab,
-                        onClick = { viewModel.selectTab(tab) },
-                        text = {
-                            Text(
-                                text = label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        selected = showDictionaryTab == 0 && uiState.activeTab == tab,
+                        onClick = {
+                            showDictionaryTab = 0
+                            viewModel.selectTab(tab)
+                        },
+                        text = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
                 }
+                Tab(
+                    selected = showDictionaryTab == 1,
+                    onClick = { showDictionaryTab = 1 },
+                    text = { Text(text = "Dictionary", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
             }
 
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = viewModel::onSearchQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search title, author, or filename") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val filterFormats = listOf(
-                    BookFormat.EPUB,
-                    BookFormat.PDF,
-                    BookFormat.DOCX,
-                    BookFormat.DOC,
-                    BookFormat.XLSX,
-                    BookFormat.XLS,
-                    BookFormat.PPTX,
-                    BookFormat.PPT,
-                    BookFormat.TXT,
-                    BookFormat.MD,
-                    BookFormat.HTML,
-                    BookFormat.CSV,
-                    BookFormat.RTF
-                )
-                filterFormats.forEach { format ->
-                    FilterChip(
-                        selected = uiState.selectedFormat == format,
-                        onClick = { viewModel.onFormatSelected(format) },
-                        label = { Text(format.label) }
-                    )
-                }
-            }
-
-            if (uiState.books.isEmpty()) {
-                EmptyLibraryState(
-                    activeTab = uiState.activeTab,
-                    onPickSingle = { singleDocumentPicker.launch(SUPPORTED_MIME_TYPES) },
-                    onPickFolder = { folderTreePicker.launch(null) },
-                    modifier = Modifier.fillMaxSize()
-                )
+            if (showDictionaryTab == 1) {
+                DictionaryScreen(viewModel = dictionaryViewModel)
             } else {
-                val heroBook = uiState.recentHighlightBook
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 260.dp),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = 88.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::onSearchQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    placeholder = { Text("Search title, author, or filename") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (uiState.activeTab == LibraryTab.RECENT &&
-                        heroBook != null &&
-                        uiState.searchQuery.isBlank() &&
-                        uiState.selectedFormat == null
+                    val filterFormats = listOf(
+                        BookFormat.EPUB,
+                        BookFormat.PDF,
+                        BookFormat.DOCX,
+                        BookFormat.DOC,
+                        BookFormat.XLSX,
+                        BookFormat.XLS,
+                        BookFormat.PPTX,
+                        BookFormat.PPT,
+                        BookFormat.TXT,
+                        BookFormat.MD,
+                        BookFormat.HTML,
+                        BookFormat.CSV,
+                        BookFormat.RTF
+                    )
+                    filterFormats.forEach { format ->
+                        FilterChip(
+                            selected = uiState.selectedFormat == format,
+                            onClick = { viewModel.onFormatSelected(format) },
+                            label = { Text(format.label) }
+                        )
+                    }
+                }
+
+                if (uiState.books.isEmpty()) {
+                    EmptyLibraryState(
+                        activeTab = uiState.activeTab,
+                        onPickSingle = { singleDocumentPicker.launch(SUPPORTED_MIME_TYPES) },
+                        onPickFolder = { folderTreePicker.launch(null) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    val heroBook = uiState.recentHighlightBook
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 260.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 88.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            ContinueReadingCard(
-                                book = heroBook,
-                                onClick = { onOpenBook(heroBook.fileHash) },
-                                onToggleFavorite = { viewModel.toggleFavorite(heroBook) }
+                        if (uiState.activeTab == LibraryTab.RECENT &&
+                            heroBook != null &&
+                            uiState.searchQuery.isBlank() &&
+                            uiState.selectedFormat == null
+                        ) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                ContinueReadingCard(
+                                    book = heroBook,
+                                    onClick = { onOpenBook(heroBook.fileHash) },
+                                    onToggleFavorite = { viewModel.toggleFavorite(heroBook) }
+                                )
+                            }
+                        }
+
+                        items(uiState.books, key = { it.fileHash }) { book ->
+                            BookCard(
+                                book = book,
+                                onClick = { onOpenBook(book.fileHash) },
+                                onToggleFavorite = { viewModel.toggleFavorite(book) },
+                                onDelete = { viewModel.removeBook(book.fileHash) }
                             )
                         }
-                    }
-
-                    items(uiState.books, key = { it.fileHash }) { book ->
-                        BookCard(
-                            book = book,
-                            onClick = { onOpenBook(book.fileHash) },
-                            onToggleFavorite = { viewModel.toggleFavorite(book) },
-                            onDelete = { viewModel.removeBook(book.fileHash) }
-                        )
                     }
                 }
             }

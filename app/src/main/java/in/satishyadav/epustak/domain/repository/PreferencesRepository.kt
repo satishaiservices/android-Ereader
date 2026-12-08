@@ -11,6 +11,7 @@ interface PreferencesRepository {
     suspend fun setThemeMode(themeMode: ThemeMode)
     suspend fun setFontSizeSp(fontSizeSp: Float)
     suspend fun setLineHeightMultiplier(multiplier: Float)
+    suspend fun setHorizontalMarginDp(marginDp: Float)
     suspend fun setUseSerifFont(useSerif: Boolean)
     suspend fun setScreenPrivacyEnabled(enabled: Boolean)
     suspend fun setKeepScreenOn(enabled: Boolean)

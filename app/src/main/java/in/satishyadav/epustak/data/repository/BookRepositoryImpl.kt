@@ -15,6 +15,7 @@ import `in`.satishyadav.epustak.data.local.db.BookmarkDao
 import `in`.satishyadav.epustak.data.local.db.BookmarkEntity
 import `in`.satishyadav.epustak.data.local.db.HighlightDao
 import `in`.satishyadav.epustak.data.local.db.HighlightEntity
+import `in`.satishyadav.epustak.data.parser.AnnotatedPdfExporter
 import `in`.satishyadav.epustak.data.parser.DocumentParserEngine
 import `in`.satishyadav.epustak.domain.model.AnnotationMode
 import `in`.satishyadav.epustak.domain.model.AnnotationNote
@@ -40,6 +41,8 @@ class BookRepositoryImpl(
     private val annotationNoteDao: AnnotationNoteDao,
     private val parserEngine: DocumentParserEngine
 ) : BookRepository {
+
+    private val pdfExporter = AnnotatedPdfExporter(context)
 
     companion object {
         private const val MAX_TREE_DEPTH = 5
@@ -177,6 +180,14 @@ class BookRepositoryImpl(
     suspend fun searchPdfText(uriString: String, query: String): Result<List<PdfSearchMatch>> =
         parserEngine.searchPdfText(uriString, query)
 
+    suspend fun exportAnnotatedPdf(
+        book: Book,
+        content: ParsedBookContent,
+        highlights: List<Highlight>,
+        annotations: List<AnnotationNote>,
+        outputUriString: String
+    ): Result<Unit> = pdfExporter.export(book, content, highlights, annotations, outputUriString)
+
     override suspend fun updateAutoBookmark(
         fileHash: String,
         positionIndex: Int,
@@ -247,6 +258,10 @@ class BookRepositoryImpl(
         highlightDao.deleteHighlightById(highlightId)
     }
 
+    override suspend fun clearAllHighlights(fileHash: String) {
+        highlightDao.deleteAllHighlightsForBook(fileHash)
+    }
+
     override suspend fun addAnnotationNote(
         fileHash: String,
         sectionIndex: Int,
@@ -272,6 +287,10 @@ class BookRepositoryImpl(
 
     override suspend fun deleteAnnotationNote(annotationId: Long) {
         annotationNoteDao.deleteAnnotationById(annotationId)
+    }
+
+    override suspend fun clearAllAnnotations(fileHash: String) {
+        annotationNoteDao.deleteAllAnnotationsForBook(fileHash)
     }
 
     override suspend fun removeBook(fileHash: String) {

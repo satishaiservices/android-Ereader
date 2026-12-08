@@ -3,12 +3,13 @@ package `in`.satishyadav.epustak.presentation.reader
 import android.app.Activity
 import android.graphics.BitmapFactory
 import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -17,13 +18,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,45 +41,40 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,6 +104,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -127,43 +124,59 @@ import `in`.satishyadav.epustak.domain.model.ParsedBookContent
 import `in`.satishyadav.epustak.domain.model.PresentationSlide
 import `in`.satishyadav.epustak.domain.model.SpreadsheetSheet
 import `in`.satishyadav.epustak.domain.model.StyledRun
+import `in`.satishyadav.epustak.domain.model.ThemeMode
 import `in`.satishyadav.epustak.presentation.components.KindleDictionaryBottomCard
 import `in`.satishyadav.epustak.presentation.components.KindleInteractableText
+import `in`.satishyadav.epustak.presentation.components.KindleMinimalTopBar
 import `in`.satishyadav.epustak.presentation.components.stationaryHoldObserver
+import `in`.satishyadav.epustak.presentation.theme.AnnotationPalettes
 import `in`.satishyadav.epustak.presentation.theme.EPustakTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private fun annotationColorForId(colorId: Int): Color = when (colorId) {
-    1 -> Color(0xFFFFD54F)
-    2 -> Color(0xFF81C784)
-    3 -> Color(0xFF4FC3F7)
-    4 -> Color(0xFFEF9A9A)
-    else -> Color(0xFFCE93D8)
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
     viewModel: ReaderViewModel,
-    onBack: () -> Unit,
+    themeMode: ThemeMode,
+    onCycleThemeMode: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenFileOrFolder: () -> Unit,
+    onOpenSelectTheme: () -> Unit,
+    onOpenTextAndDisplaySettings: () -> Unit,
+    onHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = EPustakTheme.palette
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showChrome by rememberSaveable { mutableStateOf(true) }
-    var showTocSheet by rememberSaveable { mutableStateOf(false) }
-    var showTypographySheet by rememberSaveable { mutableStateOf(false) }
+    var showGoToSheet by rememberSaveable { mutableStateOf(false) }
     var showPdfSearchSheet by rememberSaveable { mutableStateOf(false) }
     var showPdfTextSelectSheet by rememberSaveable { mutableStateOf(false) }
-    var inkDrawMode by rememberSaveable { mutableStateOf(false) }
-    var selectedColorId by rememberSaveable { mutableIntStateOf(1) }
 
-    var activeBlockNote by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var marginNoteInput by remember { mutableStateOf("") }
+    var pendingTypedNoteAnchor by remember { mutableStateOf<String?>(null) }
+    var typedNoteInput by remember { mutableStateOf("") }
+    var goToPageInput by remember { mutableStateOf("") }
     var pdfSearchInput by rememberSaveable { mutableStateOf("") }
+
+    val exportPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { destUri ->
+        if (destUri != null) {
+            viewModel.exportAnnotatedPdf(destUri.toString())
+        }
+    }
+
+    LaunchedEffect(uiState.statusMessage) {
+        val msg = uiState.statusMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
 
     // Auto-Bookmark on ON_PAUSE and ON_STOP lifecycle events
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -193,393 +206,631 @@ fun ReaderScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.background)
-    ) {
-        when {
-            uiState.isLoading -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = palette.primary
-                )
-            }
-            uiState.errorMessage != null && uiState.content == null -> {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        tint = palette.primary
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = uiState.errorMessage ?: "Unable to open document.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.text
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(onClick = onBack) {
-                        Text("Back to Library")
-                    }
-                }
-            }
-            else -> {
-                val content = uiState.content
-                val clickInteraction = remember { MutableInteractionSource() }
-                val sectionInkStrokes = remember(uiState.annotations, uiState.currentUnitIndex) {
-                    uiState.annotations.filter {
-                        it.sectionIndex == uiState.currentUnitIndex && it.mode == AnnotationMode.INK_STROKE
-                    }
-                }
-                val sectionHighlights = remember(uiState.highlights, uiState.currentUnitIndex) {
-                    uiState.highlights.filter { it.sectionIndex == uiState.currentUnitIndex }
-                }
+    val isInkDrawActive = uiState.activePenColorId != null && uiState.activePenMode == AnnotationMode.INK_STROKE
+    val isTypedNoteActive = uiState.activePenColorId != null && uiState.activePenMode == AnnotationMode.MARGIN_NOTE
+    val isHighlighterActive = uiState.activeHighlightColorId != null
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = clickInteraction,
-                            indication = null,
-                            enabled = !inkDrawMode
-                        ) { showChrome = !showChrome }
-                ) {
-                    when (content) {
-                        is ParsedBookContent.Reflowable -> {
-                            ReflowableSectionView(
-                                content = content,
-                                sectionIndex = uiState.currentUnitIndex,
-                                initialScrollOffset = uiState.initialScrollOffset,
-                                highlights = sectionHighlights,
-                                fontSizeSp = uiState.settings.fontSizeSp,
-                                lineHeightMultiplier = uiState.settings.lineHeightMultiplier,
-                                useSerif = uiState.settings.useSerifFont,
-                                onLiveScrollFraction = viewModel::updateLiveScrollFraction,
-                                onScrollSettled = viewModel::onScrollSettled,
-                                onWordHeld = viewModel::openKindleDictionaryPopup,
-                                onBlockLongMenu = { idx, snippet ->
-                                    activeBlockNote = idx to snippet
-                                    marginNoteInput = ""
-                                }
-                            )
-                        }
-                        is ParsedBookContent.Spreadsheet -> {
-                            SpreadsheetView(
-                                content = content,
-                                activeSheetIndex = uiState.currentUnitIndex,
-                                onSelectSheet = { viewModel.selectUnit(it) },
-                                onWordHeld = viewModel::openKindleDictionaryPopup
-                            )
-                        }
-                        is ParsedBookContent.Presentation -> {
-                            PresentationSlideView(
-                                slides = content.slides,
-                                slideIndex = uiState.currentUnitIndex,
-                                fontSizeSp = uiState.settings.fontSizeSp,
-                                useSerif = uiState.settings.useSerifFont,
-                                onWordHeld = viewModel::openKindleDictionaryPopup
-                            )
-                        }
-                        is ParsedBookContent.PdfDocument -> {
-                            PdfPageView(
-                                uiState = uiState,
-                                onWidthChanged = viewModel::onPdfViewportWidthChanged,
-                                onLiveScrollFraction = viewModel::updateLiveScrollFraction,
-                                onScrollSettled = viewModel::onScrollSettled,
-                                onWordHeld = viewModel::openKindleDictionaryPopup
-                            )
-                        }
-                        null -> Unit
-                    }
-
-                    // Normalized [0.0..1.0] Ink Stroke Overlay
-                    InkAnnotationOverlay(
-                        savedInkAnnotations = sectionInkStrokes,
-                        isDrawingEnabled = inkDrawMode,
-                        activeColorId = selectedColorId,
-                        onCommitStroke = { points ->
-                            viewModel.saveInkStroke(
-                                sectionIndex = uiState.currentUnitIndex,
-                                colorId = selectedColorId,
-                                strokePoints = points
-                            )
-                        }
-                    )
-                }
-            }
-        }
-
-        // Top Overlay Chrome
-        AnimatedVisibility(
-            visible = showChrome,
-            modifier = Modifier.align(Alignment.TopCenter)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = palette.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+                .background(palette.background)
         ) {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = uiState.book?.title ?: "Reader",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = palette.text
+            when {
+                uiState.isLoading -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = palette.primary
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        viewModel.flushAutoBookmark()
-                        onBack()
-                    }) {
+                }
+                uiState.errorMessage != null && uiState.content == null -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = palette.text
-                        )
-                    }
-                },
-                actions = {
-                    if (uiState.content is ParsedBookContent.PdfDocument) {
-                        IconButton(onClick = { showPdfSearchSheet = true }) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Search PDF", tint = palette.text)
-                        }
-                        IconButton(onClick = { showPdfTextSelectSheet = true }) {
-                            Icon(Icons.Rounded.SelectAll, contentDescription = "Select PDF text", tint = palette.text)
-                        }
-                    }
-                    IconButton(onClick = { inkDrawMode = !inkDrawMode }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Brush,
-                            contentDescription = "Toggle Ink Drawing",
-                            tint = if (inkDrawMode) palette.primary else palette.text
-                        )
-                    }
-                    IconButton(onClick = { viewModel.addBookmarkHere() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.BookmarkAdd,
-                            contentDescription = "Bookmark",
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
                             tint = palette.primary
                         )
-                    }
-                    IconButton(onClick = { showTocSheet = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.List,
-                            contentDescription = "Contents & Notes",
-                            tint = palette.text
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = uiState.errorMessage ?: "Unable to open document.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.text
                         )
-                    }
-                    if (uiState.content is ParsedBookContent.Reflowable ||
-                        uiState.content is ParsedBookContent.Presentation
-                    ) {
-                        IconButton(onClick = { showTypographySheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.FormatSize,
-                                contentDescription = "Typography",
-                                tint = palette.text
-                            )
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(onClick = onHome) {
+                            Text("Back to Home")
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = palette.surface.copy(alpha = 0.96f)
-                )
-            )
-        }
-
-        // Ink Color Bar
-        AnimatedVisibility(
-            visible = inkDrawMode,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 72.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = palette.surface.copy(alpha = 0.96f),
-                shadowElevation = if (palette.isFlatMatte) 0.dp else 4.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Ink:", style = MaterialTheme.typography.labelMedium, color = palette.text)
-                    (1..5).forEach { id ->
-                        val color = annotationColorForId(id)
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .border(
-                                    width = if (selectedColorId == id) 2.5.dp else 1.dp,
-                                    color = if (selectedColorId == id) palette.text else palette.border,
-                                    shape = CircleShape
-                                )
-                                .clickable { selectedColorId = id }
-                        )
+                }
+                else -> {
+                    val content = uiState.content
+                    val clickInteraction = remember { MutableInteractionSource() }
+                    val sectionInkStrokes = remember(uiState.annotations, uiState.currentUnitIndex) {
+                        uiState.annotations.filter {
+                            it.sectionIndex == uiState.currentUnitIndex && it.mode == AnnotationMode.INK_STROKE
+                        }
                     }
-                    TextButton(onClick = { inkDrawMode = false }) {
-                        Text("Done")
+                    val sectionNotes = remember(uiState.annotations, uiState.currentUnitIndex) {
+                        uiState.annotations.filter {
+                            it.sectionIndex == uiState.currentUnitIndex && it.mode == AnnotationMode.MARGIN_NOTE
+                        }
+                    }
+                    val sectionHighlights = remember(uiState.highlights, uiState.currentUnitIndex) {
+                        uiState.highlights.filter { it.sectionIndex == uiState.currentUnitIndex }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = clickInteraction,
+                                indication = null,
+                                enabled = !isInkDrawActive
+                            ) {
+                                if (isTypedNoteActive) {
+                                    pendingTypedNoteAnchor = "Section ${uiState.currentUnitIndex + 1}"
+                                    typedNoteInput = ""
+                                } else {
+                                    showChrome = !showChrome
+                                }
+                            }
+                    ) {
+                        when (content) {
+                            is ParsedBookContent.Reflowable -> {
+                                ReflowableSectionView(
+                                    content = content,
+                                    sectionIndex = uiState.currentUnitIndex,
+                                    initialScrollOffset = uiState.initialScrollOffset,
+                                    highlights = sectionHighlights,
+                                    sectionNotes = sectionNotes,
+                                    fontSizeSp = uiState.settings.fontSizeSp,
+                                    lineHeightMultiplier = uiState.settings.lineHeightMultiplier,
+                                    horizontalMarginDp = uiState.settings.horizontalMarginDp,
+                                    useSerif = uiState.settings.useSerifFont,
+                                    activeHighlightColorId = uiState.activeHighlightColorId,
+                                    isTypedNoteActive = isTypedNoteActive,
+                                    onLiveScrollFraction = viewModel::updateLiveScrollFraction,
+                                    onScrollSettled = viewModel::onScrollSettled,
+                                    onWordHeld = viewModel::openKindleDictionaryPopup,
+                                    onBlockHighlightTap = { idx, snippet, colorId ->
+                                        viewModel.addHighlight(
+                                            sectionIndex = uiState.currentUnitIndex,
+                                            startOffset = idx,
+                                            endOffset = idx + 1,
+                                            selectedText = snippet.take(220),
+                                            colorId = colorId
+                                        )
+                                    },
+                                    onBlockNoteTap = { snippet ->
+                                        pendingTypedNoteAnchor = snippet
+                                        typedNoteInput = ""
+                                    }
+                                )
+                            }
+                            is ParsedBookContent.Spreadsheet -> {
+                                SpreadsheetView(
+                                    content = content,
+                                    activeSheetIndex = uiState.currentUnitIndex,
+                                    onSelectSheet = { viewModel.selectUnit(it) },
+                                    onWordHeld = viewModel::openKindleDictionaryPopup
+                                )
+                            }
+                            is ParsedBookContent.Presentation -> {
+                                PresentationSlideView(
+                                    slides = content.slides,
+                                    slideIndex = uiState.currentUnitIndex,
+                                    fontSizeSp = uiState.settings.fontSizeSp,
+                                    horizontalMarginDp = uiState.settings.horizontalMarginDp,
+                                    useSerif = uiState.settings.useSerifFont,
+                                    onWordHeld = viewModel::openKindleDictionaryPopup
+                                )
+                            }
+                            is ParsedBookContent.PdfDocument -> {
+                                PdfPageView(
+                                    uiState = uiState,
+                                    onWidthChanged = viewModel::onPdfViewportWidthChanged,
+                                    onLiveScrollFraction = viewModel::updateLiveScrollFraction,
+                                    onScrollSettled = viewModel::onScrollSettled,
+                                    onWordHeld = viewModel::openKindleDictionaryPopup
+                                )
+                            }
+                            null -> Unit
+                        }
+
+                        // Normalized [0.0..1.0] Ink Stroke Overlay
+                        InkAnnotationOverlay(
+                            savedInkAnnotations = sectionInkStrokes,
+                            isDrawingEnabled = isInkDrawActive,
+                            activePenColorId = uiState.activePenColorId ?: 1,
+                            isDark = palette.isDark,
+                            onCommitStroke = { points ->
+                                viewModel.saveInkStroke(
+                                    sectionIndex = uiState.currentUnitIndex,
+                                    colorId = uiState.activePenColorId ?: 1,
+                                    strokePoints = points
+                                )
+                            }
+                        )
                     }
                 }
             }
-        }
 
-        // Bottom Navigation / Zoom Chrome
+            // Minimalist 7-Item Kindle Top Bar
+            AnimatedVisibility(
+                visible = showChrome || isInkDrawActive || isTypedNoteActive || isHighlighterActive,
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                val safeFileTitle = uiState.book?.displayName
+                    ?: uiState.book?.title
+                    ?: "ePustak"
+
+                KindleMinimalTopBar(
+                    title = safeFileTitle,
+                    themeMode = themeMode,
+                    activePenColorId = uiState.activePenColorId,
+                    activePenMode = uiState.activePenMode,
+                    activeHighlightColorId = uiState.activeHighlightColorId,
+                    isBookOpen = uiState.book != null,
+                    isBookFavorite = uiState.book?.isFavorite == true,
+                    onCycleThemeMode = onCycleThemeMode,
+                    onSelectPenColor = viewModel::selectPenColor,
+                    onSelectPenMode = viewModel::selectPenMode,
+                    onSelectHighlightColor = viewModel::selectHighlightColor,
+                    onOpenAbout = onOpenAbout,
+                    onMenuHome = {
+                        viewModel.flushAutoBookmark()
+                        onHome()
+                    },
+                    onMenuOpenFileOrFolder = onOpenFileOrFolder,
+                    onMenuGoTo = { showGoToSheet = true },
+                    onMenuToggleFavorite = viewModel::toggleFavorite,
+                    onMenuExportAnnotatedPdf = {
+                        val base = (uiState.book?.title ?: "document")
+                            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        exportPdfLauncher.launch("${base}_annotated.pdf")
+                    },
+                    onMenuUndoHighlighting = viewModel::undoHighlighting,
+                    onMenuUndoComments = viewModel::undoComments,
+                    onMenuSelectTheme = onOpenSelectTheme,
+                    onMenuTextAndDisplaySettings = onOpenTextAndDisplaySettings
+                )
+            }
+
+            // Compact Kindle-style Bottom Progress / Page Navigation Bar
+            val totalUnits = when (val c = uiState.content) {
+                is ParsedBookContent.Reflowable -> c.sections.size
+                is ParsedBookContent.Spreadsheet -> c.sheets.size
+                is ParsedBookContent.Presentation -> c.slides.size
+                is ParsedBookContent.PdfDocument -> c.pageCount
+                null -> 0
+            }
+
+            AnimatedVisibility(
+                visible = showChrome && totalUnits > 0 && !uiState.kindlePopup.visible,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                val unitWord = when (uiState.content) {
+                    is ParsedBookContent.PdfDocument -> "Page"
+                    is ParsedBookContent.Spreadsheet -> "Sheet"
+                    is ParsedBookContent.Presentation -> "Slide"
+                    else -> "Section"
+                }
+                Surface(
+                    color = palette.surface.copy(alpha = 0.96f),
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (palette.isFlatMatte) 0.dp else 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.selectUnit(uiState.currentUnitIndex - 1) },
+                            enabled = uiState.currentUnitIndex > 0
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = "Previous")
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (uiState.content is ParsedBookContent.PdfDocument) {
+                                IconButton(
+                                    onClick = { viewModel.setPdfZoomScale(uiState.pdfZoomScale - 0.25f) },
+                                    enabled = uiState.pdfZoomScale > 1.0f
+                                ) {
+                                    Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out")
+                                }
+                            }
+                            Text(
+                                text = "$unitWord ${uiState.currentUnitIndex + 1} of $totalUnits",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.text,
+                                modifier = Modifier.clickable { showGoToSheet = true }
+                            )
+                            if (uiState.content is ParsedBookContent.PdfDocument) {
+                                IconButton(
+                                    onClick = { viewModel.setPdfZoomScale(uiState.pdfZoomScale + 0.25f) },
+                                    enabled = uiState.pdfZoomScale < 3.0f
+                                ) {
+                                    Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in")
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { viewModel.selectUnit(uiState.currentUnitIndex + 1) },
+                            enabled = uiState.currentUnitIndex < totalUnits - 1
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.NavigateNext, contentDescription = "Next")
+                        }
+                    }
+                }
+            }
+
+            // 1.5-Second Stationary Hold Kindle-Style Dictionary Bottom Card
+            KindleDictionaryBottomCard(
+                state = uiState.kindlePopup,
+                onDismiss = viewModel::dismissKindleDictionaryPopup,
+                onSynonymClick = viewModel::openKindleDictionaryPopup,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+            )
+        }
+    }
+
+    // Typed Note / Comment Dialog
+    pendingTypedNoteAnchor?.let { anchorText ->
+        AlertDialog(
+            onDismissRequest = { pendingTypedNoteAnchor = null },
+            containerColor = palette.surface,
+            titleContentColor = palette.text,
+            textContentColor = palette.text,
+            title = { Text("Add Typed Note / Comment") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = anchorText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.secondaryText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    OutlinedTextField(
+                        value = typedNoteInput,
+                        onValueChange = { typedNoteInput = it },
+                        label = { Text("Note") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.addMarginNote(
+                            sectionIndex = uiState.currentUnitIndex,
+                            colorId = uiState.activePenColorId ?: 1,
+                            anchorText = anchorText,
+                            noteText = typedNoteInput
+                        )
+                        pendingTypedNoteAnchor = null
+                    },
+                    enabled = typedNoteInput.isNotBlank()
+                ) {
+                    Text("Save Note")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingTypedNoteAnchor = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Go To Sheet (Jump to page/chapter/sheet + Table of Contents + Highlights + Notes + PDF tools)
+    if (showGoToSheet) {
         val totalUnits = when (val c = uiState.content) {
             is ParsedBookContent.Reflowable -> c.sections.size
             is ParsedBookContent.Spreadsheet -> c.sheets.size
             is ParsedBookContent.Presentation -> c.slides.size
             is ParsedBookContent.PdfDocument -> c.pageCount
-            null -> 0
+            null -> 1
         }
-
-        AnimatedVisibility(
-            visible = showChrome && totalUnits > 0 && !uiState.kindlePopup.visible,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            val unitWord = when (uiState.content) {
-                is ParsedBookContent.PdfDocument -> "Page"
-                is ParsedBookContent.Spreadsheet -> "Sheet"
-                is ParsedBookContent.Presentation -> "Slide"
-                else -> "Section"
-            }
-            Surface(
-                color = palette.surface.copy(alpha = 0.96f),
-                tonalElevation = 0.dp,
-                shadowElevation = if (palette.isFlatMatte) 0.dp else 4.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(
-                        onClick = { viewModel.selectUnit(uiState.currentUnitIndex - 1) },
-                        enabled = uiState.currentUnitIndex > 0
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = "Previous")
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (uiState.content is ParsedBookContent.PdfDocument) {
-                            IconButton(
-                                onClick = { viewModel.setPdfZoomScale(uiState.pdfZoomScale - 0.25f) },
-                                enabled = uiState.pdfZoomScale > 1.0f
-                            ) {
-                                Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out")
-                            }
-                        }
-                        Text(
-                            text = "$unitWord ${uiState.currentUnitIndex + 1} of $totalUnits",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = palette.text
-                        )
-                        if (uiState.content is ParsedBookContent.PdfDocument) {
-                            IconButton(
-                                onClick = { viewModel.setPdfZoomScale(uiState.pdfZoomScale + 0.25f) },
-                                enabled = uiState.pdfZoomScale < 3.0f
-                            ) {
-                                Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in")
-                            }
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { viewModel.selectUnit(uiState.currentUnitIndex + 1) },
-                        enabled = uiState.currentUnitIndex < totalUnits - 1
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.NavigateNext, contentDescription = "Next")
-                    }
-                }
-            }
-        }
-
-        // 1.5-Second Stationary Hold Kindle-Style Dictionary Bottom Card
-        KindleDictionaryBottomCard(
-            state = uiState.kindlePopup,
-            onDismiss = viewModel::dismissKindleDictionaryPopup,
-            onSynonymClick = viewModel::openKindleDictionaryPopup,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-    }
-
-    // Highlight & Margin Note Action Sheet
-    activeBlockNote?.let { (blockIdx, blockSnippet) ->
         ModalBottomSheet(
-            onDismissRequest = { activeBlockNote = null },
+            onDismissRequest = { showGoToSheet = false },
             containerColor = palette.surface,
             contentColor = palette.text
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Text("Highlight & Margin Note", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = blockSnippet,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.secondaryText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text("Go To & Table of Contents", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                Spacer(Modifier.height(10.dp))
 
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    (1..5).forEach { id ->
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(annotationColorForId(id))
-                                .border(1.dp, palette.border, CircleShape)
-                                .clickable {
-                                    viewModel.addHighlight(
-                                        sectionIndex = uiState.currentUnitIndex,
-                                        startOffset = blockIdx,
-                                        endOffset = blockIdx + 1,
-                                        selectedText = blockSnippet.take(220),
-                                        colorId = id
-                                    )
-                                    activeBlockNote = null
-                                }
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = goToPageInput,
+                        onValueChange = { goToPageInput = it.filter { ch -> ch.isDigit() } },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Jump to # (1..$totalUnits)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Go
+                        ),
+                        keyboardActions = KeyboardActions(onGo = {
+                            val idx = (goToPageInput.toIntOrNull() ?: 1) - 1
+                            viewModel.selectUnit(idx)
+                            showGoToSheet = false
+                        })
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val idx = (goToPageInput.toIntOrNull() ?: 1) - 1
+                            viewModel.selectUnit(idx)
+                            showGoToSheet = false
+                        },
+                        enabled = goToPageInput.isNotBlank()
+                    ) {
+                        Text("Go")
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = marginNoteInput,
-                    onValueChange = { marginNoteInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Add margin note") },
-                    singleLine = true
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        viewModel.addMarginNote(
-                            sectionIndex = uiState.currentUnitIndex,
-                            colorId = selectedColorId,
-                            anchorText = blockSnippet,
-                            noteText = marginNoteInput
-                        )
-                        activeBlockNote = null
-                    },
-                    enabled = marginNoteInput.isNotBlank()
-                ) {
-                    Text("Save Margin Note")
+                if (uiState.content is ParsedBookContent.PdfDocument) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                showGoToSheet = false
+                                showPdfSearchSheet = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Search PDF")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showGoToSheet = false
+                                showPdfTextSelectSheet = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.SelectAll, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Select Text")
+                        }
+                    }
                 }
-                Spacer(Modifier.height(20.dp))
+
+                Spacer(Modifier.height(12.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    if (uiState.highlights.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "HIGHLIGHTS (${uiState.highlights.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            )
+                        }
+                        items(uiState.highlights, key = { "hl_${it.id}" }) { hl ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.selectUnit(hl.sectionIndex)
+                                        showGoToSheet = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(AnnotationPalettes.highlightColor(hl.colorId, palette.isDark))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = hl.selectedText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.text,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { viewModel.deleteHighlight(hl.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete highlight")
+                                }
+                            }
+                            HorizontalDivider(color = palette.border)
+                        }
+                    }
+
+                    if (uiState.annotations.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "PEN STROKES & NOTES (${uiState.annotations.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+                            )
+                        }
+                        items(uiState.annotations, key = { "an_${it.id}" }) { note ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.selectUnit(note.sectionIndex)
+                                        showGoToSheet = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(AnnotationPalettes.penColor(note.colorId, palette.isDark))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = if (note.mode == AnnotationMode.INK_STROKE) {
+                                        "Ink drawing • Section ${note.sectionIndex + 1}"
+                                    } else {
+                                        note.noteText
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.text,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { viewModel.deleteAnnotation(note.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete annotation")
+                                }
+                            }
+                            HorizontalDivider(color = palette.border)
+                        }
+                    }
+
+                    when (val content = uiState.content) {
+                        is ParsedBookContent.Reflowable -> {
+                            item {
+                                Text(
+                                    text = "TABLE OF CONTENTS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                )
+                            }
+                            items(content.tocEntries) { toc ->
+                                Text(
+                                    text = toc.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (toc.sectionIndex == uiState.currentUnitIndex) palette.primary else palette.text,
+                                    fontWeight = if (toc.sectionIndex == uiState.currentUnitIndex) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.selectUnit(toc.sectionIndex)
+                                            showGoToSheet = false
+                                        }
+                                        .padding(vertical = 10.dp)
+                                )
+                                HorizontalDivider(color = palette.border)
+                            }
+                        }
+                        is ParsedBookContent.Spreadsheet -> {
+                            item {
+                                Text(
+                                    text = "SHEETS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                )
+                            }
+                            itemsIndexed(content.sheets) { idx, sheet ->
+                                Text(
+                                    text = sheet.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (idx == uiState.currentUnitIndex) palette.primary else palette.text,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.selectUnit(idx)
+                                            showGoToSheet = false
+                                        }
+                                        .padding(vertical = 10.dp)
+                                )
+                                HorizontalDivider(color = palette.border)
+                            }
+                        }
+                        is ParsedBookContent.Presentation -> {
+                            item {
+                                Text(
+                                    text = "SLIDES",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                )
+                            }
+                            items(content.slides, key = { "sl_${it.index}" }) { slide ->
+                                Text(
+                                    text = "${slide.index + 1}. ${slide.title}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (slide.index == uiState.currentUnitIndex) palette.primary else palette.text,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.selectUnit(slide.index)
+                                            showGoToSheet = false
+                                        }
+                                        .padding(vertical = 10.dp)
+                                )
+                                HorizontalDivider(color = palette.border)
+                            }
+                        }
+                        is ParsedBookContent.PdfDocument -> {
+                            item {
+                                Text(
+                                    text = "PAGES (${content.pageCount})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                )
+                            }
+                            items((0 until content.pageCount).toList()) { pageIdx ->
+                                Text(
+                                    text = "Page ${pageIdx + 1}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (pageIdx == uiState.currentUnitIndex) palette.primary else palette.text,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.selectUnit(pageIdx)
+                                            showGoToSheet = false
+                                        }
+                                        .padding(vertical = 10.dp)
+                                )
+                                HorizontalDivider(color = palette.border)
+                            }
+                        }
+                        null -> Unit
+                    }
+                }
             }
         }
     }
@@ -653,7 +904,7 @@ fun ReaderScreen(
         }
     }
 
-    // PDF Selectable Text Sheet (via pdfbox-android)
+    // PDF Selectable Text Sheet
     if (showPdfTextSelectSheet) {
         ModalBottomSheet(
             onDismissRequest = { showPdfTextSelectSheet = false },
@@ -694,314 +945,6 @@ fun ReaderScreen(
             }
         }
     }
-
-    // TOC, Bookmarks, Highlights, & Notes Sheet
-    if (showTocSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showTocSheet = false },
-            containerColor = palette.surface,
-            contentColor = palette.text
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text("Contents, Highlights & Notes", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                Spacer(Modifier.height(12.dp))
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    if (uiState.highlights.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "HIGHLIGHTS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.primary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 6.dp)
-                            )
-                        }
-                        items(uiState.highlights, key = { "hl_${it.id}" }) { hl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.selectUnit(hl.sectionIndex)
-                                        showTocSheet = false
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(annotationColorForId(hl.colorId))
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = hl.selectedText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.text,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = { viewModel.deleteHighlight(hl.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete highlight")
-                                }
-                            }
-                            HorizontalDivider(color = palette.border)
-                        }
-                    }
-
-                    if (uiState.annotations.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "ANNOTATIONS & INK",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.primary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
-                            )
-                        }
-                        items(uiState.annotations, key = { "an_${it.id}" }) { note ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.selectUnit(note.sectionIndex)
-                                        showTocSheet = false
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (note.mode == AnnotationMode.INK_STROKE) {
-                                        "Ink drawing • Section ${note.sectionIndex + 1}"
-                                    } else {
-                                        note.noteText
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.text,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = { viewModel.deleteAnnotation(note.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete annotation")
-                                }
-                            }
-                            HorizontalDivider(color = palette.border)
-                        }
-                    }
-
-                    if (uiState.bookmarks.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "BOOKMARKS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.primary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
-                            )
-                        }
-                        items(uiState.bookmarks, key = { "bm_${it.id}" }) { bm ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.selectUnit(bm.unitIndex)
-                                        showTocSheet = false
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(bm.label, style = MaterialTheme.typography.titleMedium, color = palette.text)
-                                    if (bm.excerpt.isNotBlank()) {
-                                        Text(
-                                            bm.excerpt,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = palette.secondaryText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                IconButton(onClick = { viewModel.deleteBookmark(bm.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete bookmark")
-                                }
-                            }
-                            HorizontalDivider(color = palette.border)
-                        }
-                    }
-
-                    when (val content = uiState.content) {
-                        is ParsedBookContent.Reflowable -> {
-                            item {
-                                Text(
-                                    text = "TABLE OF CONTENTS",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
-                                )
-                            }
-                            items(content.tocEntries) { toc ->
-                                Text(
-                                    text = toc.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (toc.sectionIndex == uiState.currentUnitIndex) palette.primary else palette.text,
-                                    fontWeight = if (toc.sectionIndex == uiState.currentUnitIndex) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            viewModel.selectUnit(toc.sectionIndex)
-                                            showTocSheet = false
-                                        }
-                                        .padding(vertical = 10.dp)
-                                )
-                                HorizontalDivider(color = palette.border)
-                            }
-                        }
-                        is ParsedBookContent.Spreadsheet -> {
-                            item {
-                                Text(
-                                    text = "SHEETS",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
-                                )
-                            }
-                            itemsIndexed(content.sheets) { idx, sheet ->
-                                Text(
-                                    text = sheet.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (idx == uiState.currentUnitIndex) palette.primary else palette.text,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            viewModel.selectUnit(idx)
-                                            showTocSheet = false
-                                        }
-                                        .padding(vertical = 10.dp)
-                                )
-                                HorizontalDivider(color = palette.border)
-                            }
-                        }
-                        is ParsedBookContent.Presentation -> {
-                            item {
-                                Text(
-                                    text = "SLIDES",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
-                                )
-                            }
-                            items(content.slides, key = { "sl_${it.index}" }) { slide ->
-                                Text(
-                                    text = "${slide.index + 1}. ${slide.title}",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (slide.index == uiState.currentUnitIndex) palette.primary else palette.text,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            viewModel.selectUnit(slide.index)
-                                            showTocSheet = false
-                                        }
-                                        .padding(vertical = 10.dp)
-                                )
-                                HorizontalDivider(color = palette.border)
-                            }
-                        }
-                        is ParsedBookContent.PdfDocument -> {
-                            item {
-                                Text(
-                                    text = "PAGES (${content.pageCount})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
-                                )
-                            }
-                            items((0 until content.pageCount).toList()) { pageIdx ->
-                                Text(
-                                    text = "Page ${pageIdx + 1}",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (pageIdx == uiState.currentUnitIndex) palette.primary else palette.text,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            viewModel.selectUnit(pageIdx)
-                                            showTocSheet = false
-                                        }
-                                        .padding(vertical = 10.dp)
-                                )
-                                HorizontalDivider(color = palette.border)
-                            }
-                        }
-                        null -> Unit
-                    }
-                }
-            }
-        }
-    }
-
-    if (showTypographySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showTypographySheet = false },
-            containerColor = palette.surface,
-            contentColor = palette.text
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Text("Typography", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                Spacer(Modifier.height(14.dp))
-
-                Text("Font Size: ${uiState.settings.fontSizeSp.toInt()} sp", color = palette.secondaryText)
-                Slider(
-                    value = uiState.settings.fontSizeSp,
-                    onValueChange = viewModel::updateFontSize,
-                    valueRange = 13f..30f
-                )
-
-                Text(
-                    "Line Spacing: ${"%.2f".format(uiState.settings.lineHeightMultiplier)}x",
-                    color = palette.secondaryText
-                )
-                Slider(
-                    value = uiState.settings.lineHeightMultiplier,
-                    onValueChange = viewModel::updateLineHeight,
-                    valueRange = 1.2f..2.2f
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilterChip(
-                        selected = uiState.settings.useSerifFont,
-                        onClick = { viewModel.updateUseSerif(true) },
-                        label = { Text("Serif") }
-                    )
-                    FilterChip(
-                        selected = !uiState.settings.useSerifFont,
-                        onClick = { viewModel.updateUseSerif(false) },
-                        label = { Text("Sans-Serif") }
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-        }
-    }
 }
 
 @Composable
@@ -1010,13 +953,18 @@ private fun ReflowableSectionView(
     sectionIndex: Int,
     initialScrollOffset: Float,
     highlights: List<Highlight>,
+    sectionNotes: List<AnnotationNote>,
     fontSizeSp: Float,
     lineHeightMultiplier: Float,
+    horizontalMarginDp: Float,
     useSerif: Boolean,
+    activeHighlightColorId: Int?,
+    isTypedNoteActive: Boolean,
     onLiveScrollFraction: (Float) -> Unit,
     onScrollSettled: (Float) -> Unit,
     onWordHeld: (String) -> Unit,
-    onBlockLongMenu: (Int, String) -> Unit
+    onBlockHighlightTap: (Int, String, Int) -> Unit,
+    onBlockNoteTap: (String) -> Unit
 ) {
     val palette = EPustakTheme.palette
     val section = content.sections.getOrNull(sectionIndex) ?: return
@@ -1051,6 +999,7 @@ private fun ReflowableSectionView(
 
     val highlightMap = remember(highlights) { highlights.associateBy { it.startOffset } }
     val fontFamily = if (useSerif) FontFamily.Serif else FontFamily.SansSerif
+    val marginDp = horizontalMarginDp.coerceIn(8f, 48f).dp
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SelectionContainer {
@@ -1059,7 +1008,7 @@ private fun ReflowableSectionView(
                 modifier = Modifier
                     .widthIn(max = 760.dp)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 84.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = marginDp, end = marginDp, top = 88.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "sec_hdr_${section.index}") {
@@ -1074,26 +1023,67 @@ private fun ReflowableSectionView(
                     Spacer(Modifier.height(6.dp))
                 }
 
+                if (sectionNotes.isNotEmpty()) {
+                    item(key = "sec_notes_${section.index}") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            sectionNotes.forEach { note ->
+                                val badgeColor = AnnotationPalettes.penColor(note.colorId, palette.isDark)
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = badgeColor.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.55f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = note.noteText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.text,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 itemsIndexed(section.blocks, key = { idx, _ -> "blk_${section.index}_$idx" }) { idx, block ->
                     val hl = highlightMap[idx]
-                    val containerModifier = if (hl != null) {
+                    val hlModifier = if (hl != null) {
+                        val color = AnnotationPalettes.highlightColor(hl.colorId, palette.isDark)
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(annotationColorForId(hl.colorId).copy(alpha = 0.24f))
+                            .background(color.copy(alpha = if (palette.isDark) 0.45f else 0.6f))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     } else {
                         Modifier.fillMaxWidth()
                     }
 
-                    Box(modifier = containerModifier) {
+                    val blockText = when (block) {
+                        is DocumentBlock.Heading -> block.text
+                        is DocumentBlock.Paragraph -> block.plainText
+                        is DocumentBlock.BulletList -> block.items.joinToString(" ") { runs ->
+                            runs.joinToString("") { it.text }
+                        }
+                        is DocumentBlock.TableBlock -> block.headers.joinToString(" ")
+                        is DocumentBlock.ImageBlock -> ""
+                    }
+
+                    val tapModifier = when {
+                        activeHighlightColorId != null && blockText.isNotBlank() ->
+                            Modifier.clickable { onBlockHighlightTap(idx, blockText, activeHighlightColorId) }
+                        isTypedNoteActive && blockText.isNotBlank() ->
+                            Modifier.clickable { onBlockNoteTap(blockText) }
+                        else -> Modifier
+                    }
+
+                    Box(modifier = hlModifier.then(tapModifier)) {
                         DocumentBlockItem(
                             block = block,
                             fontSizeSp = fontSizeSp,
                             lineHeightMultiplier = lineHeightMultiplier,
                             fontFamily = fontFamily,
-                            onWordHeld = onWordHeld,
-                            onNoteTrigger = { snippet -> onBlockLongMenu(idx, snippet) }
+                            onWordHeld = onWordHeld
                         )
                     }
                 }
@@ -1108,8 +1098,7 @@ private fun DocumentBlockItem(
     fontSizeSp: Float,
     lineHeightMultiplier: Float,
     fontFamily: FontFamily,
-    onWordHeld: (String) -> Unit,
-    onNoteTrigger: ((String) -> Unit)? = null
+    onWordHeld: (String) -> Unit
 ) {
     val palette = EPustakTheme.palette
 
@@ -1132,28 +1121,16 @@ private fun DocumentBlockItem(
             val annotated = remember(block.runs, palette.surface) {
                 styledRunsToAnnotatedString(block.runs, palette.surface)
             }
-            Column {
-                KindleInteractableText(
-                    text = annotated,
-                    style = TextStyle(
-                        fontSize = fontSizeSp.sp,
-                        lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
-                        fontFamily = fontFamily,
-                        color = palette.text
-                    ),
-                    onWordHeld = onWordHeld
-                )
-                if (onNoteTrigger != null) {
-                    Text(
-                        text = "Highlight / Note",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.secondaryText.copy(alpha = 0.7f),
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .clickable { onNoteTrigger(block.plainText) }
-                    )
-                }
-            }
+            KindleInteractableText(
+                text = annotated,
+                style = TextStyle(
+                    fontSize = fontSizeSp.sp,
+                    lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
+                    fontFamily = fontFamily,
+                    color = palette.text
+                ),
+                onWordHeld = onWordHeld
+            )
         }
         is DocumentBlock.BulletList -> {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1279,7 +1256,7 @@ private fun SpreadsheetView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 64.dp, bottom = 60.dp)
+            .padding(top = 82.dp, bottom = 60.dp)
     ) {
         if (content.sheets.size > 1) {
             PrimaryScrollableTabRow(
@@ -1297,7 +1274,6 @@ private fun SpreadsheetView(
             }
         }
 
-        // Frozen Header Row + Smooth 2D Scrolling Grid
         SelectionContainer {
             Column(
                 modifier = Modifier
@@ -1372,12 +1348,14 @@ private fun PresentationSlideView(
     slides: List<PresentationSlide>,
     slideIndex: Int,
     fontSizeSp: Float,
+    horizontalMarginDp: Float,
     useSerif: Boolean,
     onWordHeld: (String) -> Unit
 ) {
     val palette = EPustakTheme.palette
     val slide = slides.getOrNull(slideIndex) ?: return
     val fontFamily = if (useSerif) FontFamily.Serif else FontFamily.SansSerif
+    val marginDp = horizontalMarginDp.coerceIn(8f, 48f).dp
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SelectionContainer {
@@ -1386,7 +1364,7 @@ private fun PresentationSlideView(
                     .widthIn(max = 820.dp)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 18.dp, end = 18.dp, top = 80.dp, bottom = 88.dp),
+                    .padding(start = marginDp, end = marginDp, top = 88.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Card(
@@ -1530,7 +1508,7 @@ private fun PdfPageView(
             BoxWithConstraints(
                 modifier = Modifier
                     .width(targetDisplayWidthDp)
-                    .padding(top = 72.dp, bottom = 76.dp, start = 10.dp, end = 10.dp)
+                    .padding(top = 84.dp, bottom = 76.dp, start = 10.dp, end = 10.dp)
             ) {
                 val wordBoxes = uiState.pdfPageTextData?.wordBoxes.orEmpty()
                 val innerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
@@ -1563,13 +1541,14 @@ private fun PdfPageView(
 private fun InkAnnotationOverlay(
     savedInkAnnotations: List<AnnotationNote>,
     isDrawingEnabled: Boolean,
-    activeColorId: Int,
+    activePenColorId: Int,
+    isDark: Boolean,
     onCommitStroke: (List<NormalizedPoint>) -> Unit
 ) {
     val activeStroke = remember { mutableStateListOf<NormalizedPoint>() }
 
     val pointerModifier = if (isDrawingEnabled) {
-        Modifier.pointerInput(activeColorId) {
+        Modifier.pointerInput(activePenColorId) {
             detectDragGestures(
                 onDragStart = { startOffset ->
                     activeStroke.clear()
@@ -1612,7 +1591,7 @@ private fun InkAnnotationOverlay(
         val h = size.height
 
         for (note in savedInkAnnotations) {
-            val strokeColor = annotationColorForId(note.colorId).copy(alpha = 0.72f)
+            val strokeColor = AnnotationPalettes.penColor(note.colorId, isDark).copy(alpha = 0.85f)
             val strokes = NormalizedStrokeSerializer.decodeStrokes(note.strokePathJson)
             for (pts in strokes) {
                 if (pts.size < 2) continue
@@ -1639,7 +1618,7 @@ private fun InkAnnotationOverlay(
             }
             drawPath(
                 path = activePath,
-                color = annotationColorForId(activeColorId).copy(alpha = 0.85f),
+                color = AnnotationPalettes.penColor(activePenColorId, isDark).copy(alpha = 0.9f),
                 style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }

@@ -54,6 +54,7 @@ interface BookRepository {
         colorId: Int
     )
     suspend fun deleteHighlight(highlightId: Long)
+    suspend fun clearAllHighlights(fileHash: String)
 
     suspend fun addAnnotationNote(
         fileHash: String,
@@ -65,6 +66,7 @@ interface BookRepository {
         noteText: String
     )
     suspend fun deleteAnnotationNote(annotationId: Long)
+    suspend fun clearAllAnnotations(fileHash: String)
 
     suspend fun removeBook(fileHash: String)
 }

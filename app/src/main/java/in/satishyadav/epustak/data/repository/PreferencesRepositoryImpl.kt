@@ -22,6 +22,9 @@ class PreferencesRepositoryImpl(
     override suspend fun setLineHeightMultiplier(multiplier: Float) =
         dataStore.setLineHeightMultiplier(multiplier)
 
+    override suspend fun setHorizontalMarginDp(marginDp: Float) =
+        dataStore.setHorizontalMarginDp(marginDp)
+
     override suspend fun setUseSerifFont(useSerif: Boolean) = dataStore.setUseSerifFont(useSerif)
 
     override suspend fun setScreenPrivacyEnabled(enabled: Boolean) =

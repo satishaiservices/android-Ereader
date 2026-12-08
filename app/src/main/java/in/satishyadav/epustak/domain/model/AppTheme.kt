@@ -73,6 +73,7 @@ data class ReaderSettings(
     val themeMode: ThemeMode = ThemeMode.AUTO,
     val fontSizeSp: Float = 18f,
     val lineHeightMultiplier: Float = 1.55f,
+    val horizontalMarginDp: Float = 22f,
     val useSerifFont: Boolean = true,
     val screenPrivacyEnabled: Boolean = false,
     val keepScreenOn: Boolean = false

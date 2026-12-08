@@ -7,6 +7,12 @@ An offline-first native Android e-reader built with **Kotlin**, **Jetpack Compos
 - **Application ID**: `in.satishyadav.epustak` (`versionName = 1.0.0`, `versionCode = 1`)
 - **Toolchain**: Gradle `9.3.1`, AGP `9.1.0`, Kotlin `2.4.20`, KSP `2.3.14`, Compose BOM `2026.09.00`, Room `2.7.1`, DataStore Preferences `1.1.7`
 - **SDK Targets**: `minSdk = 29` (Android 10), `targetSdk = 36`, `compileSdk = 37`
+- **Minimalist Kindle-Inspired UI & Annotation Controls**:
+  - 7-item uncluttered Top Bar (`24.dp` ePustak icon, single-line title, Day/Night toggle, Pen/Pencil with color dot, Highlighter with color dot, About `i`, and Three-Dot menu)
+  - 5-color Day/Night adaptive Highlighter + Off option (`Warm Yellow`, `Mint Green`, `Sky Blue`, `Rose Pink`, `Soft Amber`)
+  - Dual-mode 5-color Pen/Pencil (`Freehand Drawing` + `Typed Note/Comment` + Off option)
+  - Three-Dot menu housing Home, Open File/Folder, Go To, Mark/Unmark Favourite, Export Annotated PDF, Undo Highlighting, Undo Comments, Select Theme, and Text & Display Settings
+  - About `i` dialog with developer bio and clickable + copyable Email, Website, Phone/WhatsApp, and LinkedIn links
 - **Multi-Format Offline Rendering Engine**:
   - **PDF (`.pdf`)**: Native `PdfRenderer` with LRU tile caching (screen width & zoom) + `pdfbox-android` text extraction, selection coordinates, and search
   - **EPUB (`.epub`)**: Pure Kotlin ZIP + XML/XHTML parser (`container.xml`, OPF spine/manifest, NCX/Nav TOC, embedded images)

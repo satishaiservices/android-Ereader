@@ -86,6 +86,9 @@ interface HighlightDao {
 
     @Query("DELETE FROM highlights WHERE id = :highlightId")
     suspend fun deleteHighlightById(highlightId: Long)
+
+    @Query("DELETE FROM highlights WHERE fileHash = :fileHash")
+    suspend fun deleteAllHighlightsForBook(fileHash: String)
 }
 
 @Dao
@@ -98,4 +101,7 @@ interface AnnotationNoteDao {
 
     @Query("DELETE FROM annotation_notes WHERE id = :annotationId")
     suspend fun deleteAnnotationById(annotationId: Long)
+
+    @Query("DELETE FROM annotation_notes WHERE fileHash = :fileHash")
+    suspend fun deleteAllAnnotationsForBook(fileHash: String)
 }

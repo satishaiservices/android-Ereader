@@ -27,6 +27,7 @@ class SettingsDataStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val FONT_SIZE_SP = floatPreferencesKey("font_size_sp")
         val LINE_HEIGHT_MULTIPLIER = floatPreferencesKey("line_height_multiplier")
+        val HORIZONTAL_MARGIN_DP = floatPreferencesKey("horizontal_margin_dp")
         val USE_SERIF_FONT = booleanPreferencesKey("use_serif_font")
         val SCREEN_PRIVACY_ENABLED = booleanPreferencesKey("screen_privacy_enabled")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -46,6 +47,7 @@ class SettingsDataStore(private val context: Context) {
                 themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
                 fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 18f).coerceIn(13f, 30f),
                 lineHeightMultiplier = (prefs[Keys.LINE_HEIGHT_MULTIPLIER] ?: 1.55f).coerceIn(1.2f, 2.2f),
+                horizontalMarginDp = (prefs[Keys.HORIZONTAL_MARGIN_DP] ?: 22f).coerceIn(8f, 48f),
                 useSerifFont = prefs[Keys.USE_SERIF_FONT] ?: true,
                 screenPrivacyEnabled = prefs[Keys.SCREEN_PRIVACY_ENABLED] ?: false,
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false
@@ -66,6 +68,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setLineHeightMultiplier(multiplier: Float) {
         context.epustakDataStore.edit { it[Keys.LINE_HEIGHT_MULTIPLIER] = multiplier.coerceIn(1.2f, 2.2f) }
+    }
+
+    suspend fun setHorizontalMarginDp(marginDp: Float) {
+        context.epustakDataStore.edit { it[Keys.HORIZONTAL_MARGIN_DP] = marginDp.coerceIn(8f, 48f) }
     }
 
     suspend fun setUseSerifFont(useSerif: Boolean) {

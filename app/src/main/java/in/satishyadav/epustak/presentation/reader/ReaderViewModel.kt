@@ -52,7 +52,11 @@ data class ReaderUiState(
     val pdfPageTextData: PdfPageTextData? = null,
     val pdfSearchMatches: List<PdfSearchMatch> = emptyList(),
     val isSearchingPdf: Boolean = false,
+    val activePenColorId: Int? = null,
+    val activePenMode: AnnotationMode = AnnotationMode.INK_STROKE,
+    val activeHighlightColorId: Int? = null,
     val kindlePopup: KindleDictionaryPopupState = KindleDictionaryPopupState(),
+    val statusMessage: String? = null,
     val isLoading: Boolean = true,
     val errorMessage: String? = null
 )
@@ -74,7 +78,11 @@ class ReaderViewModel(
     private val pdfZoomScale = MutableStateFlow(1.0f)
     private val pdfPageTextData = MutableStateFlow<PdfPageTextData?>(null)
     private val pdfSearchState = MutableStateFlow<Pair<Boolean, List<PdfSearchMatch>>>(false to emptyList())
+    private val activePenColorId = MutableStateFlow<Int?>(null)
+    private val activePenMode = MutableStateFlow(AnnotationMode.INK_STROKE)
+    private val activeHighlightColorId = MutableStateFlow<Int?>(null)
     private val kindlePopup = MutableStateFlow(KindleDictionaryPopupState())
+    private val statusMessage = MutableStateFlow<String?>(null)
     private val isLoading = MutableStateFlow(true)
     private val errorMessage = MutableStateFlow<String?>(null)
 
@@ -98,11 +106,15 @@ class ReaderViewModel(
             combine(pdfBitmap, pdfZoomScale, pdfPageTextData, pdfSearchState) { bmp, zoom, pageText, search ->
                 PdfUiBundle(bmp, zoom, pageText, search)
             },
+            combine(activePenColorId, activePenMode, activeHighlightColorId) { penC, penM, hlC ->
+                Triple(penC, penM, hlC)
+            },
             kindlePopup,
-            isLoading,
-            errorMessage
-        ) { pdfBundle, popup, loading, err ->
-            StatusBundle(pdfBundle, popup, loading, err)
+            combine(statusMessage, isLoading, errorMessage) { msg, loading, err ->
+                Triple(msg, loading, err)
+            }
+        ) { pdfBundle, tools, popup, statusTriple ->
+            StatusBundle(pdfBundle, tools, popup, statusTriple.first, statusTriple.second, statusTriple.third)
         }
     ) { book, metaTriple, settings, contentTriple, statusBundle ->
         ReaderUiState(
@@ -119,7 +131,11 @@ class ReaderViewModel(
             pdfPageTextData = statusBundle.pdf.pageTextData,
             pdfSearchMatches = statusBundle.pdf.search.second,
             isSearchingPdf = statusBundle.pdf.search.first,
+            activePenColorId = statusBundle.tools.first,
+            activePenMode = statusBundle.tools.second,
+            activeHighlightColorId = statusBundle.tools.third,
             kindlePopup = statusBundle.popup,
+            statusMessage = statusBundle.statusMessage,
             isLoading = statusBundle.isLoading,
             errorMessage = statusBundle.errorMessage
         )
@@ -138,7 +154,9 @@ class ReaderViewModel(
 
     private data class StatusBundle(
         val pdf: PdfUiBundle,
+        val tools: Triple<Int?, AnnotationMode, Int?>,
         val popup: KindleDictionaryPopupState,
+        val statusMessage: String?,
         val isLoading: Boolean,
         val errorMessage: String?
     )
@@ -185,6 +203,76 @@ class ReaderViewModel(
 
             isLoading.value = false
         }
+    }
+
+    fun selectPenColor(colorId: Int?) {
+        activePenColorId.value = colorId
+        if (colorId != null) {
+            activeHighlightColorId.value = null
+        }
+    }
+
+    fun selectPenMode(mode: AnnotationMode) {
+        activePenMode.value = mode
+        if (activePenColorId.value == null) {
+            activePenColorId.value = 1
+        }
+        activeHighlightColorId.value = null
+    }
+
+    fun selectHighlightColor(colorId: Int?) {
+        activeHighlightColorId.value = colorId
+        if (colorId != null) {
+            activePenColorId.value = null
+        }
+    }
+
+    fun toggleFavorite() {
+        val currentBook = uiState.value.book ?: return
+        viewModelScope.launch {
+            val next = !currentBook.isFavorite
+            bookRepository.setFavorite(currentBook.fileHash, next)
+            statusMessage.value = if (next) "Marked as Favourite" else "Removed from Favourites"
+        }
+    }
+
+    fun undoHighlighting() {
+        viewModelScope.launch {
+            bookRepository.clearAllHighlights(fileHash)
+            statusMessage.value = "All highlights cleared for this file"
+        }
+    }
+
+    fun undoComments() {
+        viewModelScope.launch {
+            bookRepository.clearAllAnnotations(fileHash)
+            statusMessage.value = "All pen strokes and notes cleared for this file"
+        }
+    }
+
+    fun exportAnnotatedPdf(outputUriString: String) {
+        val book = uiState.value.book ?: return
+        val content = uiState.value.content ?: return
+        val highlights = uiState.value.highlights
+        val annotations = uiState.value.annotations
+        viewModelScope.launch {
+            statusMessage.value = "Exporting annotated PDF..."
+            bookRepository.exportAnnotatedPdf(
+                book = book,
+                content = content,
+                highlights = highlights,
+                annotations = annotations,
+                outputUriString = outputUriString
+            ).onSuccess {
+                statusMessage.value = "Exported annotated PDF copy successfully"
+            }.onFailure { err ->
+                statusMessage.value = err.message ?: "PDF export failed"
+            }
+        }
+    }
+
+    fun clearStatusMessage() {
+        statusMessage.value = null
     }
 
     fun selectUnit(index: Int, resetScroll: Boolean = true) {
@@ -311,35 +399,6 @@ class ReaderViewModel(
         kindlePopup.value = KindleDictionaryPopupState(visible = false)
     }
 
-    fun addBookmarkHere() {
-        val content = parsedContent.value ?: return
-        val unitIdx = currentUnitIndex.value
-        val (label, excerpt) = when (content) {
-            is ParsedBookContent.Reflowable -> {
-                val sec = content.sections.getOrNull(unitIdx)
-                (sec?.title ?: "Section ${unitIdx + 1}") to ""
-            }
-            is ParsedBookContent.Spreadsheet -> {
-                val sheet = content.sheets.getOrNull(unitIdx)
-                (sheet?.name ?: "Sheet ${unitIdx + 1}") to "${sheet?.rows?.size ?: 0} rows"
-            }
-            is ParsedBookContent.Presentation -> {
-                val slide = content.slides.getOrNull(unitIdx)
-                (slide?.title ?: "Slide ${unitIdx + 1}") to slide?.speakerNotes.orEmpty()
-            }
-            is ParsedBookContent.PdfDocument -> {
-                "Page ${unitIdx + 1}" to "${content.title} — Page ${unitIdx + 1}"
-            }
-        }
-        viewModelScope.launch {
-            bookRepository.addBookmark(fileHash, unitIdx, currentScrollFraction, label, excerpt)
-        }
-    }
-
-    fun deleteBookmark(bookmarkId: Long) {
-        viewModelScope.launch { bookRepository.deleteBookmark(bookmarkId) }
-    }
-
     fun addHighlight(sectionIndex: Int, startOffset: Int, endOffset: Int, selectedText: String, colorId: Int) {
         viewModelScope.launch {
             bookRepository.addHighlight(fileHash, sectionIndex, startOffset, endOffset, selectedText, colorId)
@@ -350,7 +409,14 @@ class ReaderViewModel(
         viewModelScope.launch { bookRepository.deleteHighlight(highlightId) }
     }
 
-    fun addMarginNote(sectionIndex: Int, colorId: Int, anchorText: String, noteText: String) {
+    fun addMarginNote(
+        sectionIndex: Int,
+        colorId: Int,
+        anchorText: String,
+        noteText: String,
+        normX: Float = 0.08f,
+        normY: Float = currentScrollFraction
+    ) {
         if (noteText.isBlank()) return
         viewModelScope.launch {
             bookRepository.addAnnotationNote(
@@ -359,8 +425,8 @@ class ReaderViewModel(
                 mode = AnnotationMode.MARGIN_NOTE,
                 colorId = colorId,
                 strokePathJson = "[]",
-                anchorRectJson = NormalizedStrokeSerializer.encodeAnchorRect(0f, currentScrollFraction, 1f, currentScrollFraction),
-                noteText = if (anchorText.isNotBlank()) "${anchorText.take(60)}: $noteText" else noteText
+                anchorRectJson = NormalizedStrokeSerializer.encodeAnchorRect(normX, normY, normX + 0.1f, normY + 0.05f),
+                noteText = if (anchorText.isNotBlank()) "${anchorText.take(50)}: $noteText" else noteText
             )
         }
     }
@@ -368,12 +434,13 @@ class ReaderViewModel(
     fun saveInkStroke(sectionIndex: Int, colorId: Int, strokePoints: List<NormalizedPoint>) {
         if (strokePoints.size < 2) return
         viewModelScope.launch {
+            val encoded = NormalizedStrokeSerializer.encodeStrokes(listOf(strokePoints))
             bookRepository.addAnnotationNote(
                 fileHash = fileHash,
                 sectionIndex = sectionIndex,
                 mode = AnnotationMode.INK_STROKE,
                 colorId = colorId,
-                strokePathJson = NormalizedStrokeSerializer.encodeStrokes(listOf(strokePoints)),
+                strokePathJson = encoded,
                 anchorRectJson = "{}",
                 noteText = ""
             )
@@ -384,16 +451,8 @@ class ReaderViewModel(
         viewModelScope.launch { bookRepository.deleteAnnotationNote(annotationId) }
     }
 
-    fun updateFontSize(sizeSp: Float) {
-        viewModelScope.launch { preferencesRepository.setFontSizeSp(sizeSp) }
-    }
-
-    fun updateLineHeight(multiplier: Float) {
-        viewModelScope.launch { preferencesRepository.setLineHeightMultiplier(multiplier) }
-    }
-
-    fun updateUseSerif(useSerif: Boolean) {
-        viewModelScope.launch { preferencesRepository.setUseSerifFont(useSerif) }
+    fun deleteBookmark(bookmarkId: Long) {
+        viewModelScope.launch { bookRepository.deleteBookmark(bookmarkId) }
     }
 
     class Factory(
