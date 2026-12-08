@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -240,6 +241,39 @@ class DictionaryAndTouchGestureTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
+        assertEquals(0, tapCount)
+    }
+
+    @Test
+    fun `stationary_3d selection container fires hold at 1500ms before up`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                SelectionContainer {
+                    KindleInteractableText(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 14.sp),
+                        onQuickTap = { tapCount++ },
+                        onWordHeld = { heldWords += it }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+        }
+        composeTestRule.mainClock.advanceTimeBy(1600)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1600, TimeUnit.MILLISECONDS)
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms hold inside SelectionContainer must fire before finger lifts", heldWords.isNotEmpty())
         assertEquals(0, tapCount)
     }
 
