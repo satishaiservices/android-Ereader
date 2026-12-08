@@ -69,6 +69,22 @@ jobs:
       - name: QA 6 - MultiFormatResilienceTest
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.MultiFormatResilienceTest" --no-daemon --stacktrace
 
+      - name: QA 7a - DictionaryAndTouchGestureTest (Full Class)
+        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest" --no-daemon --stacktrace
+
+      - name: QA 7b - Helper Unit Tests
+        run: |
+          gradle testDebugUnitTest \
+            --tests "in.satishyadav.epustak.AnnotationPaletteTest" \
+            --tests "in.satishyadav.epustak.BookEntityMappingTest" \
+            --tests "in.satishyadav.epustak.DayNightSchedulerTest" \
+            --tests "in.satishyadav.epustak.EnglishStemmerTest" \
+            --tests "in.satishyadav.epustak.MultiFormatParserTest" \
+            --tests "in.satishyadav.epustak.NormalizedStrokeSerializerTest" \
+            --tests "in.satishyadav.epustak.SafUriValidatorTest" \
+            --tests "in.satishyadav.epustak.ThemePaletteTest" \
+            --no-daemon --stacktrace
+
       - name: Run Full Unit Test Suite
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 

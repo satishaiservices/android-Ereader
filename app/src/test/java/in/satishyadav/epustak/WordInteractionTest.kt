@@ -22,18 +22,16 @@ import `in`.satishyadav.epustak.presentation.components.extractWordAtOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
 class WordInteractionTest {
-
-    @get:Rule
-    val composeTestRule = createComposeRule()
 
     @Test
     fun `extractWordAtOffset resolves exact word boundaries`() {
@@ -56,33 +54,45 @@ class WordInteractionTest {
 
     @Test
     fun `drag selection inside SelectionContainer cancels 1500ms hold without triggering dictionary popup`() {
-        var tapCount = 0
-        val heldWords = mutableListOf<String>()
-        val sampleText = "Reading books offline is remarkably fast"
+        val composeTestRule = createComposeRule()
+        val description = Description.createTestDescription(
+            WordInteractionTest::class.java,
+            "drag selection inside SelectionContainer cancels 1500ms hold without triggering dictionary popup"
+        )
+        composeTestRule.apply(
+            object : Statement() {
+                override fun evaluate() {
+                    var tapCount = 0
+                    val heldWords = mutableListOf<String>()
+                    val sampleText = "Reading books offline is remarkably fast"
 
-        composeTestRule.setContent {
-            Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                SelectionContainer {
-                    KindleInteractableText(
-                        text = AnnotatedString(sampleText),
-                        style = TextStyle(fontSize = 20.sp),
-                        onQuickTap = { tapCount++ },
-                        onWordHeld = { heldWords += it }
-                    )
+                    composeTestRule.setContent {
+                        Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                            SelectionContainer {
+                                KindleInteractableText(
+                                    text = AnnotatedString(sampleText),
+                                    style = TextStyle(fontSize = 20.sp),
+                                    onQuickTap = { tapCount++ },
+                                    onWordHeld = { heldWords += it }
+                                )
+                            }
+                        }
+                    }
+
+                    composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                        down(centerLeft)
+                        advanceEventTime(450)
+                        moveBy(Offset(140f, 0f))
+                        advanceEventTime(1300)
+                        up()
+                    }
+                    Shadows.shadowOf(Looper.getMainLooper()).idle()
+                    composeTestRule.waitForIdle()
+                    assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
+                    assertEquals(0, tapCount)
                 }
-            }
-        }
-
-        composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(centerLeft)
-            advanceEventTime(450)
-            moveBy(Offset(140f, 0f))
-            advanceEventTime(1300)
-            up()
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        composeTestRule.waitForIdle()
-        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
-        assertEquals(0, tapCount)
+            },
+            description
+        ).evaluate()
     }
 }

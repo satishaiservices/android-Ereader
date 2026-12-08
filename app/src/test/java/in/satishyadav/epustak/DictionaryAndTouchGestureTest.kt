@@ -21,9 +21,10 @@ import `in`.satishyadav.epustak.presentation.components.KindleInteractableText
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
@@ -32,9 +33,6 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
 class DictionaryAndTouchGestureTest {
-
-    @get:Rule
-    val composeTestRule = createComposeRule()
 
     @Test
     fun `dictionary db loads approx 120k entries and resolves inflections under 20 ms`() = runTest {
@@ -75,43 +73,55 @@ class DictionaryAndTouchGestureTest {
 
     @Test
     fun `stationary 1500ms hold triggers dictionary popup without breaking normal taps`() {
-        var tapCount = 0
-        val heldWords = mutableListOf<String>()
-        val sampleText = "Reading books offline"
+        val composeTestRule = createComposeRule()
+        val description = Description.createTestDescription(
+            DictionaryAndTouchGestureTest::class.java,
+            "stationary 1500ms hold triggers dictionary popup without breaking normal taps"
+        )
+        composeTestRule.apply(
+            object : Statement() {
+                override fun evaluate() {
+                    var tapCount = 0
+                    val heldWords = mutableListOf<String>()
+                    val sampleText = "Reading books offline"
 
-        composeTestRule.setContent {
-            Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                KindleInteractableText(
-                    text = AnnotatedString(sampleText),
-                    style = TextStyle(fontSize = 14.sp),
-                    onQuickTap = { tapCount++ },
-                    onWordHeld = { heldWords += it }
-                )
-            }
-        }
+                    composeTestRule.setContent {
+                        Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                            KindleInteractableText(
+                                text = AnnotatedString(sampleText),
+                                style = TextStyle(fontSize = 14.sp),
+                                onQuickTap = { tapCount++ },
+                                onWordHeld = { heldWords += it }
+                            )
+                        }
+                    }
 
-        // Quick tap (< 1500ms) must fire onQuickTap and not trigger dictionary popup
-        composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(center)
-            advanceEventTime(100)
-            up()
-        }
-        composeTestRule.mainClock.advanceTimeBy(1000)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1000, TimeUnit.MILLISECONDS)
-        composeTestRule.waitForIdle()
-        assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
-        assertEquals(1, tapCount)
+                    // Quick tap (< 1500ms) must fire onQuickTap and not trigger dictionary popup
+                    composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                        down(center)
+                        advanceEventTime(100)
+                        up()
+                    }
+                    composeTestRule.mainClock.advanceTimeBy(1000)
+                    Shadows.shadowOf(Looper.getMainLooper()).idleFor(1000, TimeUnit.MILLISECONDS)
+                    composeTestRule.waitForIdle()
+                    assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
+                    assertEquals(1, tapCount)
 
-        // Stationary hold (>= 1500ms) at center must trigger dictionary word lookup without firing onQuickTap
-        composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(center)
-            advanceEventTime(1600)
-            up()
-        }
-        composeTestRule.mainClock.advanceTimeBy(1000)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1000, TimeUnit.MILLISECONDS)
-        composeTestRule.waitForIdle()
-        assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
-        assertEquals(1, tapCount)
+                    // Stationary hold (>= 1500ms) at center must trigger dictionary word lookup without firing onQuickTap
+                    composeTestRule.onNodeWithText(sampleText).performTouchInput {
+                        down(center)
+                        advanceEventTime(1600)
+                        up()
+                    }
+                    composeTestRule.mainClock.advanceTimeBy(1000)
+                    Shadows.shadowOf(Looper.getMainLooper()).idleFor(1000, TimeUnit.MILLISECONDS)
+                    composeTestRule.waitForIdle()
+                    assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
+                    assertEquals(1, tapCount)
+                }
+            },
+            description
+        ).evaluate()
     }
 }
