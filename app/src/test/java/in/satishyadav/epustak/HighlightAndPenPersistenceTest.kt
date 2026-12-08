@@ -34,8 +34,10 @@ class HighlightAndPenPersistenceTest {
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
-                    db.query("PRAGMA journal_mode=WAL;").use { it.moveToFirst() }
-                    db.execSQL("PRAGMA synchronous=NORMAL;")
+                    if (!db.inTransaction()) {
+                        runCatching { db.query("PRAGMA journal_mode=WAL;").use { it.moveToFirst() } }
+                        runCatching { db.execSQL("PRAGMA synchronous=NORMAL;") }
+                    }
                     db.execSQL("PRAGMA foreign_keys=ON;")
                 }
             })

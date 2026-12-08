@@ -82,7 +82,9 @@ class AutoBookmarkAndLibraryTest {
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
-                    db.query("PRAGMA journal_mode=WAL;").use { it.moveToFirst() }
+                    if (!db.inTransaction()) {
+                        runCatching { db.query("PRAGMA journal_mode=WAL;").use { it.moveToFirst() } }
+                    }
                     db.execSQL("PRAGMA foreign_keys=ON;")
                 }
             })
