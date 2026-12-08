@@ -32,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -179,6 +180,7 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `stationary_3b 1500ms stationary hold triggers dictionary word lookup`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
@@ -245,6 +247,7 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `stationary_3g bare SelectionContainer handles 1600ms press without crash`() {
         val sampleText = "Reading books offline"
 
@@ -273,6 +276,7 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `stationary_3e box inside SelectionContainer fires hold at 1500ms`() {
         val heldPositions = mutableListOf<Offset>()
 
@@ -301,6 +305,7 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `stationary_3f observer outside SelectionContainer triggers hold at 1500ms`() {
         val heldPositions = mutableListOf<Offset>()
         val sampleText = "Reading books offline"
@@ -335,6 +340,7 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `stationary_3d selection container fires hold at 1500ms before up`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
@@ -368,6 +374,7 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `stationary_4 combined tap drag and 1500ms hold flow`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
