@@ -1,0 +1,245 @@
+name: Build, QA, Sign & Package ePustak
+
+on:
+  push:
+    branches: [ "**" ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-epustak:
+    name: Build, QA, Sign & Release ePustak APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK (API 37)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android 37 SDK & Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          cd "$ANDROID_HOME/platforms"
+          if [ -d "android-37.0" ] && [ ! -e "android-37" ]; then
+            ln -s android-37.0 android-37
+          fi
+
+      - name: Set up Gradle 9.3.1 with Caching
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+          validate-wrappers: false
+
+      - name: Ensure Gradle Wrapper Executable
+        run: |
+          if [ ! -f ./gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 9.3.1 --no-daemon
+          fi
+          chmod +x gradlew
+
+      - name: Generate & Verify ~120k-Word Offline Dictionary DB
+        run: |
+          ./gradlew :app:generateOfflineDictionary --no-daemon --stacktrace
+          python3 - << 'PY'
+          import os, sqlite3
+          db_path = "app/src/main/assets/dictionary.db"
+          assert os.path.isfile(db_path), f"Missing {db_path}"
+          size_mb = os.path.getsize(db_path) / (1024 * 1024)
+          conn = sqlite3.connect(db_path)
+          count = conn.execute("SELECT COUNT(*) FROM dictionary;").fetchone()[0]
+          conn.close()
+          print(f"Verified {db_path}: {count} entries ({size_mb:.2f} MiB)")
+          assert count >= 100000, f"Expected ~120k entries, found {count}"
+          PY
+
+      - name: Run Mandatory QA Gate (Unit Tests & Android Lint)
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon --stacktrace
+
+      - name: Compile Debug & Release APKs
+        run: ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Audit Zero Internet Permissions in Merged Release Manifest
+        run: |
+          MANIFEST="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+          test -f "$MANIFEST"
+          if grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)" "$MANIFEST"; then
+            echo "ERROR: Forbidden network permission found in merged release manifest!"
+            cat "$MANIFEST"
+            exit 1
+          fi
+          echo "Verified: Zero INTERNET or ACCESS_NETWORK_STATE permissions in release manifest."
+
+      - name: Generate QA & Lint Summary Report
+        if: always()
+        run: |
+          mkdir -p dist
+          python3 - << 'PY'
+          import glob, os, xml.etree.ElementTree as ET
+
+          tests_total = tests_failed = tests_errors = tests_skipped = 0
+          suite_lines = []
+          for xml_path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")):
+              root = ET.parse(xml_path).getroot()
+              name = root.attrib.get("name", os.path.basename(xml_path))
+              t = int(root.attrib.get("tests", 0))
+              f = int(root.attrib.get("failures", 0))
+              e = int(root.attrib.get("errors", 0))
+              s = int(root.attrib.get("skipped", 0))
+              time_s = root.attrib.get("time", "0")
+              tests_total += t
+              tests_failed += f
+              tests_errors += e
+              tests_skipped += s
+              status = "PASS" if (f == 0 and e == 0) else "FAIL"
+              suite_lines.append(f"| {name} | {t} | {f} | {e} | {s} | {time_s}s | {status} |")
+
+          lint_errors = lint_warnings = 0
+          lint_xml = "app/build/reports/lint-results-debug.xml"
+          if os.path.isfile(lint_xml):
+              lroot = ET.parse(lint_xml).getroot()
+              for issue in lroot.findall("issue"):
+                  sev = issue.attrib.get("severity", "")
+                  if sev in ("Error", "Fatal"):
+                      lint_errors += 1
+                  elif sev == "Warning":
+                      lint_warnings += 1
+
+          with open("dist/QA_REPORT.md", "w", encoding="utf-8") as out:
+              out.write("# ePustak QA & Security Report\n\n")
+              out.write(f"- **Unit Tests:** {tests_total} total, {tests_failed} failures, {tests_errors} errors, {tests_skipped} skipped\n")
+              out.write(f"- **Android Lint:** {lint_errors} errors/fatal, {lint_warnings} warnings\n\n")
+              out.write("| Test Suite | Tests | Failures | Errors | Skipped | Duration | Result |\n")
+              out.write("| --- | ---: | ---: | ---: | ---: | ---: | --- |\n")
+              for line in suite_lines:
+                  out.write(line + "\n")
+          print(f"QA_REPORT.md generated: {tests_total} tests, {lint_errors} lint errors.")
+          PY
+
+      - name: Sign & Package Final APKs with SHA-256 Checksums
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p dist keystore
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/37.0.0"
+          if [ ! -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          fi
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+
+          DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          RELEASE_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -f "$DEBUG_APK"
+          test -f "$RELEASE_APK"
+
+          KEYSTORE_FILE="keystore/epustak-signing.p12"
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "Signing release APK with configured GitHub Secrets keystore."
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            SIGN_STORE_PASS="$KEYSTORE_PASSWORD"
+            SIGN_ALIAS="$KEY_ALIAS"
+            SIGN_KEY_PASS="$KEY_PASSWORD"
+          else
+            echo "GitHub signing secrets not configured; generating valid PKCS12 keystore via keytool."
+            SIGN_STORE_PASS="ePustakOffline2026!"
+            SIGN_ALIAS="epustak"
+            SIGN_KEY_PASS="ePustakOffline2026!"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -storepass "$SIGN_STORE_PASS" \
+              -alias "$SIGN_ALIAS" \
+              -keypass "$SIGN_KEY_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=ePustak, OU=Android Reader, O=Satish Yadav, L=India, ST=India, C=IN"
+          fi
+
+          ALIGNED_APK="dist/app-release-aligned.apk"
+          "$ZIPALIGN" -f -p 4 "$RELEASE_APK" "$ALIGNED_APK"
+
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_FILE" \
+            --ks-pass "pass:$SIGN_STORE_PASS" \
+            --ks-key-alias "$SIGN_ALIAS" \
+            --key-pass "pass:$SIGN_KEY_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled false \
+            --min-sdk-version 29 \
+            --out dist/epustak-release.apk \
+            "$ALIGNED_APK"
+
+          rm -f "$ALIGNED_APK"
+          cp dist/epustak-release.apk dist/epustak.apk
+
+          "$APKSIGNER" verify --verbose --print-certs dist/epustak-release.apk
+          "$APKSIGNER" verify --verbose --print-certs dist/epustak.apk
+
+          (
+            cd dist
+            sha256sum epustak.apk > epustak.apk.sha256
+            sha256sum epustak-release.apk > epustak-release.apk.sha256
+            cat epustak.apk.sha256
+            cat epustak-release.apk.sha256
+          )
+          ls -lh dist/
+
+      - name: Upload Packaged APKs & Checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: epustak-apks
+          path: |
+            dist/epustak.apk
+            dist/epustak.apk.sha256
+            dist/epustak-release.apk
+            dist/epustak-release.apk.sha256
+          if-no-files-found: error
+
+      - name: Upload QA & Lint Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: epustak-qa-reports
+          path: |
+            dist/QA_REPORT.md
+            app/build/reports/tests/**
+            app/build/reports/lint-results-*.html
+            app/build/reports/lint-results-*.xml
+            app/build/outputs/mapping/release/missing_rules.txt
+          if-no-files-found: warn
+
+      - name: Attach APKs, Checksums & QA Report to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/epustak.apk
+            dist/epustak.apk.sha256
+            dist/epustak-release.apk
+            dist/epustak-release.apk.sha256
+            dist/QA_REPORT.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
