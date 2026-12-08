@@ -212,6 +212,38 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    fun `stationary_3c text hold without SelectionContainer triggers word lookup`() {
+        var tapCount = 0
+        val heldWords = mutableListOf<String>()
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                KindleInteractableText(
+                    text = AnnotatedString(sampleText),
+                    style = TextStyle(fontSize = 14.sp),
+                    onQuickTap = { tapCount++ },
+                    onWordHeld = { heldWords += it }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
+        assertEquals(0, tapCount)
+    }
+
+    @Test
     fun `stationary_4 combined tap drag and 1500ms hold flow`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()

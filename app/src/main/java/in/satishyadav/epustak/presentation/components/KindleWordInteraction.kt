@@ -171,8 +171,18 @@ fun KindleInteractableText(
             onQuickTap = onQuickTap
         ) { pos ->
             val layout = layoutResult ?: return@stationaryHoldObserver
-            val offset = layout.getOffsetForPosition(pos)
-            val word = extractWordAtOffset(text.text, offset)
+            val rawOffset = layout.getOffsetForPosition(pos)
+            val line = layout.getLineForVerticalPosition(pos.y).coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
+            val safeOffset = if (
+                rawOffset >= text.text.length &&
+                text.text.isNotEmpty() &&
+                pos.x <= layout.getLineRight(line) + 24f
+            ) {
+                text.text.length - 1
+            } else {
+                rawOffset
+            }
+            val word = extractWordAtOffset(text.text, safeOffset)
             if (!word.isNullOrBlank()) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onWordHeld(word)
