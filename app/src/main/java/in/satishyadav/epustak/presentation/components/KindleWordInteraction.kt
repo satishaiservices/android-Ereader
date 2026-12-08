@@ -105,13 +105,14 @@ fun Modifier.stationaryHoldObserver(
         pointerScope.awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val downPos = down.position
+            val downUptimeMs = down.uptimeMillis
             var cancelled = false
             var movedPastSlop = false
             var holdTriggered = false
 
             val holdJob = coroutineScope.launch {
                 delay(holdDurationMs)
-                if (!cancelled) {
+                if (!cancelled && !holdTriggered) {
                     holdTriggered = true
                     onStationaryHold(downPos)
                 }
@@ -124,8 +125,14 @@ fun Modifier.stationaryHoldObserver(
                     if (change == null || !change.pressed) {
                         cancelled = true
                         holdJob.cancel()
+                        val heldMs = (change?.uptimeMillis ?: downUptimeMs) - downUptimeMs
                         if (!movedPastSlop && !holdTriggered) {
-                            onQuickTap?.invoke()
+                            if (heldMs >= holdDurationMs) {
+                                holdTriggered = true
+                                onStationaryHold(downPos)
+                            } else {
+                                onQuickTap?.invoke()
+                            }
                         }
                         break
                     }

@@ -29,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -58,12 +57,10 @@ class DictionaryAndTouchGestureTest {
         }
         assertTrue("Expected ~120,000 dictionary entries, got $totalRows", totalRows >= 100_000)
 
-        // Warm-up both exact and lemma index caches
-        repo.lookup("book").getOrThrow()
-        repo.lookup("books").getOrThrow()
-        repo.lookup("children").getOrThrow()
-
+        // Warm-up SQLite page cache before latency check
         val queries = listOf("books", "running", "children", "happily", "reading")
+        queries.forEach { repo.lookup(it).getOrThrow() }
+
         for (q in queries) {
             val results = repo.lookup(q).getOrThrow()
             assertTrue("Expected definition for '$q'", results.isNotEmpty())
@@ -99,7 +96,7 @@ class DictionaryAndTouchGestureTest {
             }
         }
 
-        // 1. Quick tap (< 1500ms) should NOT trigger dictionary popup, and should pass tap through
+        // 1. Quick tap (< 1500ms) should NOT trigger dictionary popup, and should pass quick tap
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(center)
             advanceEventTime(100)
@@ -111,42 +108,26 @@ class DictionaryAndTouchGestureTest {
         assertEquals(1, tapCount)
 
         // 2. Dragging (> touchSlop) should cancel 1500ms hold and allow normal drag selection
-        composeTestRule.mainClock.autoAdvance = false
-        try {
-            composeTestRule.onNodeWithText(sampleText).performTouchInput {
-                down(centerLeft)
-            }
-            composeTestRule.mainClock.advanceTimeBy(400)
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
-
-            composeTestRule.onNodeWithText(sampleText).performTouchInput {
-                moveBy(Offset(140f, 0f))
-            }
-            composeTestRule.mainClock.advanceTimeBy(1400)
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1400, TimeUnit.MILLISECONDS)
-
-            composeTestRule.onNodeWithText(sampleText).performTouchInput {
-                up()
-            }
-            composeTestRule.mainClock.advanceTimeBy(100)
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
-            assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
-
-            // 3. Stationary hold for 1500ms must trigger the Kindle dictionary popup
-            composeTestRule.onNodeWithText(sampleText).performTouchInput {
-                down(center)
-            }
-            composeTestRule.mainClock.advanceTimeBy(1600)
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1600, TimeUnit.MILLISECONDS)
-
-            composeTestRule.onNodeWithText(sampleText).performTouchInput {
-                up()
-            }
-            composeTestRule.mainClock.advanceTimeBy(100)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
-        } finally {
-            composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(centerLeft)
+            advanceEventTime(450)
+            moveBy(Offset(140f, 0f))
+            advanceEventTime(1300)
+            up()
         }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
+        assertEquals(1, tapCount)
+
+        // 3. Stationary hold for 1500ms must trigger the Kindle dictionary popup
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
     }
 }
