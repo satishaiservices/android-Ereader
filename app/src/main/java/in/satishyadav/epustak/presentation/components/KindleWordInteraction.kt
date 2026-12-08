@@ -136,11 +136,10 @@ fun Modifier.stationaryHoldObserver(
                         }
                         break
                     }
-                    if ((change.position - downPos).getDistance() > touchSlop) {
+                    if (!movedPastSlop && (change.position - downPos).getDistance() > touchSlop) {
                         movedPastSlop = true
                         cancelled = true
                         holdJob.cancel()
-                        break
                     }
                 }
             } finally {
