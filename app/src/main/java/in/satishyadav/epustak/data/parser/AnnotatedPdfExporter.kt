@@ -61,7 +61,7 @@ class AnnotatedPdfExporter(private val context: Context) {
                         exportFromPresentation(pdfDoc, book.title, content, highlights, annotations)
                     }
                     is ParsedBookContent.Spreadsheet -> {
-                        exportFromSpreadsheet(pdfDoc, book.title, content, annotations)
+                        exportFromSpreadsheet(pdfDoc, book.title, content, highlights, annotations)
                     }
                 }
 
@@ -152,7 +152,6 @@ class AnnotatedPdfExporter(private val context: Context) {
             y += 24f
 
             val sectionHighlights = highlights.filter { it.sectionIndex == section.index }
-                .associateBy { it.startOffset }
             val sectionAnnotations = annotations.filter { it.sectionIndex == section.index }
 
             section.blocks.forEachIndexed { blkIdx, block ->
@@ -182,7 +181,12 @@ class AnnotatedPdfExporter(private val context: Context) {
                     y = margin
                 }
 
-                sectionHighlights[blkIdx]?.let { hl ->
+                val matchedHighlight = sectionHighlights.firstOrNull { hl ->
+                    val snippet = hl.selectedText.trim()
+                    (snippet.isNotEmpty() && text.contains(snippet)) ||
+                        (hl.startOffset == blkIdx && hl.endOffset == blkIdx + 1)
+                }
+                matchedHighlight?.let { hl ->
                     val hlPaint = Paint().apply {
                         color = argbHighlightDayColor(hl.colorId)
                         alpha = 110
@@ -277,6 +281,7 @@ class AnnotatedPdfExporter(private val context: Context) {
         pdfDoc: PdfDocument,
         title: String,
         content: ParsedBookContent.Spreadsheet,
+        highlights: List<Highlight>,
         annotations: List<AnnotationNote>
     ) {
         val pageW = 842
@@ -318,7 +323,7 @@ class AnnotatedPdfExporter(private val context: Context) {
                 canvas,
                 pageW.toFloat(),
                 pageH.toFloat(),
-                emptyList(),
+                highlights.filter { it.sectionIndex == idx },
                 annotations.filter { it.sectionIndex == idx }
             )
             pdfDoc.finishPage(page)

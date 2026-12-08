@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
@@ -85,6 +84,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -126,9 +127,12 @@ import `in`.satishyadav.epustak.domain.model.PresentationSlide
 import `in`.satishyadav.epustak.domain.model.SpreadsheetSheet
 import `in`.satishyadav.epustak.domain.model.StyledRun
 import `in`.satishyadav.epustak.domain.model.ThemeMode
+import `in`.satishyadav.epustak.presentation.components.HighlightableSelectionContainer
 import `in`.satishyadav.epustak.presentation.components.KindleDictionaryBottomCard
 import `in`.satishyadav.epustak.presentation.components.KindleInteractableText
 import `in`.satishyadav.epustak.presentation.components.KindleMinimalTopBar
+import `in`.satishyadav.epustak.presentation.components.applyInlineHighlights
+import `in`.satishyadav.epustak.presentation.components.findMatchingPdfWordBoxes
 import `in`.satishyadav.epustak.presentation.components.stationaryHoldObserver
 import `in`.satishyadav.epustak.presentation.theme.AnnotationPalettes
 import `in`.satishyadav.epustak.presentation.theme.EPustakTheme
@@ -209,7 +213,6 @@ fun ReaderScreen(
 
     val isInkDrawActive = uiState.activePenColorId != null && uiState.activePenMode == AnnotationMode.INK_STROKE
     val isTypedNoteActive = uiState.activePenColorId != null && uiState.activePenMode == AnnotationMode.MARGIN_NOTE
-    val isHighlighterActive = uiState.activeHighlightColorId != null
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -298,19 +301,12 @@ fun ReaderScreen(
                                     lineHeightMultiplier = uiState.settings.lineHeightMultiplier,
                                     horizontalMarginDp = uiState.settings.horizontalMarginDp,
                                     useSerif = uiState.settings.useSerifFont,
-                                    activeHighlightColorId = uiState.activeHighlightColorId,
                                     isTypedNoteActive = isTypedNoteActive,
                                     onLiveScrollFraction = viewModel::updateLiveScrollFraction,
                                     onScrollSettled = viewModel::onScrollSettled,
                                     onWordHeld = viewModel::openKindleDictionaryPopup,
-                                    onBlockHighlightTap = { idx, snippet, colorId ->
-                                        viewModel.addHighlight(
-                                            sectionIndex = uiState.currentUnitIndex,
-                                            startOffset = idx,
-                                            endOffset = idx + 1,
-                                            selectedText = snippet.take(220),
-                                            colorId = colorId
-                                        )
+                                    onHighlightSelectedText = { selected ->
+                                        viewModel.highlightSelectedText(uiState.currentUnitIndex, selected)
                                     },
                                     onBlockNoteTap = { snippet ->
                                         pendingTypedNoteAnchor = snippet
@@ -322,23 +318,32 @@ fun ReaderScreen(
                                 SpreadsheetView(
                                     content = content,
                                     activeSheetIndex = uiState.currentUnitIndex,
+                                    highlights = sectionHighlights,
                                     onSelectSheet = { viewModel.selectUnit(it) },
-                                    onWordHeld = viewModel::openKindleDictionaryPopup
+                                    onWordHeld = viewModel::openKindleDictionaryPopup,
+                                    onHighlightSelectedText = { selected ->
+                                        viewModel.highlightSelectedText(uiState.currentUnitIndex, selected)
+                                    }
                                 )
                             }
                             is ParsedBookContent.Presentation -> {
                                 PresentationSlideView(
                                     slides = content.slides,
                                     slideIndex = uiState.currentUnitIndex,
+                                    highlights = sectionHighlights,
                                     fontSizeSp = uiState.settings.fontSizeSp,
                                     horizontalMarginDp = uiState.settings.horizontalMarginDp,
                                     useSerif = uiState.settings.useSerifFont,
-                                    onWordHeld = viewModel::openKindleDictionaryPopup
+                                    onWordHeld = viewModel::openKindleDictionaryPopup,
+                                    onHighlightSelectedText = { selected ->
+                                        viewModel.highlightSelectedText(uiState.currentUnitIndex, selected)
+                                    }
                                 )
                             }
                             is ParsedBookContent.PdfDocument -> {
                                 PdfPageView(
                                     uiState = uiState,
+                                    highlights = sectionHighlights,
                                     onWidthChanged = viewModel::onPdfViewportWidthChanged,
                                     onLiveScrollFraction = viewModel::updateLiveScrollFraction,
                                     onScrollSettled = viewModel::onScrollSettled,
@@ -368,7 +373,7 @@ fun ReaderScreen(
 
             // Minimalist 7-Item Kindle Top Bar
             AnimatedVisibility(
-                visible = showChrome || isInkDrawActive || isTypedNoteActive || isHighlighterActive,
+                visible = showChrome || isInkDrawActive || isTypedNoteActive,
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
                 val safeFileTitle = uiState.book?.displayName
@@ -923,7 +928,11 @@ fun ReaderScreen(
                     color = palette.text
                 )
                 Spacer(Modifier.height(8.dp))
-                SelectionContainer {
+                HighlightableSelectionContainer(
+                    onHighlightSelectedText = { selected ->
+                        viewModel.highlightSelectedText(uiState.currentUnitIndex, selected)
+                    }
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -932,8 +941,16 @@ fun ReaderScreen(
                     ) {
                         val pageText = uiState.pdfPageTextData?.fullText.orEmpty()
                             .ifBlank { "No extractable text found on this PDF page." }
+                        val pageHighlights = uiState.highlights.filter { it.sectionIndex == uiState.currentUnitIndex }
+                        val styledPageText = remember(pageText, pageHighlights, palette.isDark) {
+                            applyInlineHighlights(
+                                source = AnnotatedString(pageText),
+                                highlights = pageHighlights,
+                                resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                            )
+                        }
                         KindleInteractableText(
-                            text = AnnotatedString(pageText),
+                            text = styledPageText,
                             style = MaterialTheme.typography.bodyLarge.copy(color = palette.text),
                             onWordHeld = { word ->
                                 showPdfTextSelectSheet = false
@@ -959,12 +976,11 @@ private fun ReflowableSectionView(
     lineHeightMultiplier: Float,
     horizontalMarginDp: Float,
     useSerif: Boolean,
-    activeHighlightColorId: Int?,
     isTypedNoteActive: Boolean,
     onLiveScrollFraction: (Float) -> Unit,
     onScrollSettled: (Float) -> Unit,
     onWordHeld: (String) -> Unit,
-    onBlockHighlightTap: (Int, String, Int) -> Unit,
+    onHighlightSelectedText: (String) -> Unit,
     onBlockNoteTap: (String) -> Unit
 ) {
     val palette = EPustakTheme.palette
@@ -998,12 +1014,13 @@ private fun ReflowableSectionView(
             }
     }
 
-    val highlightMap = remember(highlights) { highlights.associateBy { it.startOffset } }
     val fontFamily = if (useSerif) FontFamily.Serif else FontFamily.SansSerif
     val marginDp = horizontalMarginDp.coerceIn(8f, 48f).dp
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        SelectionContainer {
+        HighlightableSelectionContainer(
+            onHighlightSelectedText = onHighlightSelectedText
+        ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -1013,8 +1030,15 @@ private fun ReflowableSectionView(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "sec_hdr_${section.index}") {
+                    val headerText = remember(section.title, highlights, palette.isDark) {
+                        applyInlineHighlights(
+                            source = AnnotatedString(section.title),
+                            highlights = highlights,
+                            resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                        )
+                    }
                     KindleInteractableText(
-                        text = AnnotatedString(section.title),
+                        text = headerText,
                         style = MaterialTheme.typography.headlineSmall.copy(
                             color = palette.primary,
                             fontFamily = fontFamily
@@ -1047,19 +1071,7 @@ private fun ReflowableSectionView(
                     }
                 }
 
-                itemsIndexed(section.blocks, key = { idx, _ -> "blk_${section.index}_$idx" }) { idx, block ->
-                    val hl = highlightMap[idx]
-                    val hlModifier = if (hl != null) {
-                        val color = AnnotationPalettes.highlightColor(hl.colorId, palette.isDark)
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(color.copy(alpha = if (palette.isDark) 0.45f else 0.6f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-
+                itemsIndexed(section.blocks, key = { idx, _ -> "blk_${section.index}_$idx" }) { _, block ->
                     val blockText = when (block) {
                         is DocumentBlock.Heading -> block.text
                         is DocumentBlock.Paragraph -> block.plainText
@@ -1070,17 +1082,16 @@ private fun ReflowableSectionView(
                         is DocumentBlock.ImageBlock -> ""
                     }
 
-                    val tapModifier = when {
-                        activeHighlightColorId != null && blockText.isNotBlank() ->
-                            Modifier.clickable { onBlockHighlightTap(idx, blockText, activeHighlightColorId) }
-                        isTypedNoteActive && blockText.isNotBlank() ->
-                            Modifier.clickable { onBlockNoteTap(blockText) }
-                        else -> Modifier
+                    val tapModifier = if (isTypedNoteActive && blockText.isNotBlank()) {
+                        Modifier.clickable { onBlockNoteTap(blockText) }
+                    } else {
+                        Modifier
                     }
 
-                    Box(modifier = hlModifier.then(tapModifier)) {
+                    Box(modifier = Modifier.fillMaxWidth().then(tapModifier)) {
                         DocumentBlockItem(
                             block = block,
+                            highlights = highlights,
                             fontSizeSp = fontSizeSp,
                             lineHeightMultiplier = lineHeightMultiplier,
                             fontFamily = fontFamily,
@@ -1096,6 +1107,7 @@ private fun ReflowableSectionView(
 @Composable
 private fun DocumentBlockItem(
     block: DocumentBlock,
+    highlights: List<Highlight>,
     fontSizeSp: Float,
     lineHeightMultiplier: Float,
     fontFamily: FontFamily,
@@ -1106,8 +1118,15 @@ private fun DocumentBlockItem(
     when (block) {
         is DocumentBlock.Heading -> {
             val headingSize = (fontSizeSp + (7 - block.level).coerceIn(1, 6) * 2).sp
+            val highlightedHeading = remember(block.text, highlights, palette.isDark) {
+                applyInlineHighlights(
+                    source = AnnotatedString(block.text),
+                    highlights = highlights,
+                    resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                )
+            }
             KindleInteractableText(
-                text = AnnotatedString(block.text),
+                text = highlightedHeading,
                 style = TextStyle(
                     fontSize = headingSize,
                     lineHeight = headingSize * 1.25f,
@@ -1119,8 +1138,12 @@ private fun DocumentBlockItem(
             )
         }
         is DocumentBlock.Paragraph -> {
-            val annotated = remember(block.runs, palette.surface) {
-                styledRunsToAnnotatedString(block.runs, palette.surface)
+            val annotated = remember(block.runs, palette.surface, highlights, palette.isDark) {
+                applyInlineHighlights(
+                    source = styledRunsToAnnotatedString(block.runs, palette.surface),
+                    highlights = highlights,
+                    resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                )
             }
             KindleInteractableText(
                 text = annotated,
@@ -1143,8 +1166,12 @@ private fun DocumentBlockItem(
                             color = palette.primary,
                             fontWeight = FontWeight.Bold
                         )
-                        val annotated = remember(runs, palette.surface) {
-                            styledRunsToAnnotatedString(runs, palette.surface)
+                        val annotated = remember(runs, palette.surface, highlights, palette.isDark) {
+                            applyInlineHighlights(
+                                source = styledRunsToAnnotatedString(runs, palette.surface),
+                                highlights = highlights,
+                                resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                            )
                         }
                         KindleInteractableText(
                             text = annotated,
@@ -1192,8 +1219,15 @@ private fun DocumentBlockItem(
                         HorizontalDivider(color = palette.border)
                         Row(modifier = Modifier.padding(8.dp)) {
                             row.forEach { cell ->
+                                val highlightedCell = remember(cell, highlights, palette.isDark) {
+                                    applyInlineHighlights(
+                                        source = AnnotatedString(cell),
+                                        highlights = highlights,
+                                        resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                                    )
+                                }
                                 KindleInteractableText(
-                                    text = AnnotatedString(cell),
+                                    text = highlightedCell,
                                     style = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
                                     modifier = Modifier
                                         .width(140.dp)
@@ -1247,8 +1281,10 @@ private fun styledRunsToAnnotatedString(runs: List<StyledRun>, codeBg: Color): A
 private fun SpreadsheetView(
     content: ParsedBookContent.Spreadsheet,
     activeSheetIndex: Int,
+    highlights: List<Highlight>,
     onSelectSheet: (Int) -> Unit,
-    onWordHeld: (String) -> Unit
+    onWordHeld: (String) -> Unit,
+    onHighlightSelectedText: (String) -> Unit
 ) {
     val palette = EPustakTheme.palette
     val sheet: SpreadsheetSheet = content.sheets.getOrNull(activeSheetIndex) ?: return
@@ -1275,7 +1311,9 @@ private fun SpreadsheetView(
             }
         }
 
-        SelectionContainer {
+        HighlightableSelectionContainer(
+            onHighlightSelectedText = onHighlightSelectedText
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1295,8 +1333,15 @@ private fun SpreadsheetView(
                         modifier = Modifier.width(44.dp)
                     )
                     sheet.headers.forEach { header ->
+                        val headerText = remember(header, highlights, palette.isDark) {
+                            applyInlineHighlights(
+                                source = AnnotatedString(header.ifBlank { " " }),
+                                highlights = highlights,
+                                resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                            )
+                        }
                         KindleInteractableText(
-                            text = AnnotatedString(header.ifBlank { " " }),
+                            text = headerText,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = palette.text
@@ -1326,8 +1371,15 @@ private fun SpreadsheetView(
                             )
                             sheet.headers.indices.forEach { colIdx ->
                                 val cellValue = row.getOrNull(colIdx).orEmpty()
+                                val highlightedCell = remember(cellValue, highlights, palette.isDark) {
+                                    applyInlineHighlights(
+                                        source = AnnotatedString(cellValue),
+                                        highlights = highlights,
+                                        resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                                    )
+                                }
                                 KindleInteractableText(
-                                    text = AnnotatedString(cellValue),
+                                    text = highlightedCell,
                                     style = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
                                     modifier = Modifier
                                         .width(150.dp)
@@ -1348,10 +1400,12 @@ private fun SpreadsheetView(
 private fun PresentationSlideView(
     slides: List<PresentationSlide>,
     slideIndex: Int,
+    highlights: List<Highlight>,
     fontSizeSp: Float,
     horizontalMarginDp: Float,
     useSerif: Boolean,
-    onWordHeld: (String) -> Unit
+    onWordHeld: (String) -> Unit,
+    onHighlightSelectedText: (String) -> Unit
 ) {
     val palette = EPustakTheme.palette
     val slide = slides.getOrNull(slideIndex) ?: return
@@ -1359,7 +1413,9 @@ private fun PresentationSlideView(
     val marginDp = horizontalMarginDp.coerceIn(8f, 48f).dp
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        SelectionContainer {
+        HighlightableSelectionContainer(
+            onHighlightSelectedText = onHighlightSelectedText
+        ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 820.dp)
@@ -1387,8 +1443,15 @@ private fun PresentationSlideView(
                             color = palette.primary,
                             fontWeight = FontWeight.Bold
                         )
+                        val slideTitle = remember(slide.title, highlights, palette.isDark) {
+                            applyInlineHighlights(
+                                source = AnnotatedString(slide.title),
+                                highlights = highlights,
+                                resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                            )
+                        }
                         KindleInteractableText(
-                            text = AnnotatedString(slide.title),
+                            text = slideTitle,
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 color = palette.text,
                                 fontFamily = fontFamily
@@ -1400,6 +1463,7 @@ private fun PresentationSlideView(
                         slide.blocks.forEach { block ->
                             DocumentBlockItem(
                                 block = block,
+                                highlights = highlights,
                                 fontSizeSp = fontSizeSp,
                                 lineHeightMultiplier = 1.45f,
                                 fontFamily = fontFamily,
@@ -1442,8 +1506,15 @@ private fun PresentationSlideView(
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(6.dp))
+                            val styledNotes = remember(slide.speakerNotes, highlights, palette.isDark) {
+                                applyInlineHighlights(
+                                    source = AnnotatedString(slide.speakerNotes),
+                                    highlights = highlights,
+                                    resolveColor = { AnnotationPalettes.highlightColor(it, palette.isDark) }
+                                )
+                            }
                             KindleInteractableText(
-                                text = AnnotatedString(slide.speakerNotes),
+                                text = styledNotes,
                                 style = MaterialTheme.typography.bodyMedium.copy(color = palette.secondaryText),
                                 onWordHeld = onWordHeld
                             )
@@ -1458,6 +1529,7 @@ private fun PresentationSlideView(
 @Composable
 private fun PdfPageView(
     uiState: ReaderUiState,
+    highlights: List<Highlight>,
     onWidthChanged: (Int) -> Unit,
     onLiveScrollFraction: (Float) -> Unit,
     onScrollSettled: (Float) -> Unit,
@@ -1513,24 +1585,48 @@ private fun PdfPageView(
             ) {
                 val wordBoxes = uiState.pdfPageTextData?.wordBoxes.orEmpty()
                 val innerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "PDF page ${uiState.currentUnitIndex + 1}",
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .stationaryHoldObserver(key = "${uiState.currentUnitIndex}:${wordBoxes.size}") { pos ->
-                            val ratio = bitmap.height.toFloat() / bitmap.width.toFloat().coerceAtLeast(1f)
-                            val imgH = (innerWidthPx * ratio).coerceAtLeast(1f)
-                            val normX = (pos.x / innerWidthPx).coerceIn(0f, 1f)
-                            val normY = (pos.y / imgH).coerceIn(0f, 1f)
-                            val matchedWord = PdfDocumentEngine.findWordAtNormalizedPoint(wordBoxes, normX, normY)
-                            if (!matchedWord.isNullOrBlank()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onWordHeld(matchedWord)
+                val highlightedBoxes = remember(wordBoxes, highlights) {
+                    findMatchingPdfWordBoxes(wordBoxes, highlights)
+                }
+                val isDark = EPustakTheme.palette.isDark
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "PDF page ${uiState.currentUnitIndex + 1}",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .stationaryHoldObserver(key = "${uiState.currentUnitIndex}:${wordBoxes.size}") { pos ->
+                                val ratio = bitmap.height.toFloat() / bitmap.width.toFloat().coerceAtLeast(1f)
+                                val imgH = (innerWidthPx * ratio).coerceAtLeast(1f)
+                                val normX = (pos.x / innerWidthPx).coerceIn(0f, 1f)
+                                val normY = (pos.y / imgH).coerceIn(0f, 1f)
+                                val matchedWord = PdfDocumentEngine.findWordAtNormalizedPoint(wordBoxes, normX, normY)
+                                if (!matchedWord.isNullOrBlank()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onWordHeld(matchedWord)
+                                }
+                            }
+                    )
+                    if (highlightedBoxes.isNotEmpty()) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val w = size.width
+                            val h = size.height
+                            for ((box, colorId) in highlightedBoxes) {
+                                val hlColor = AnnotationPalettes.highlightColor(colorId, isDark).copy(alpha = 0.42f)
+                                val left = (box.normLeft * w).coerceIn(0f, w)
+                                val top = (box.normTop * h).coerceIn(0f, h)
+                                val boxW = ((box.normRight - box.normLeft) * w).coerceAtLeast(2f)
+                                val boxH = ((box.normBottom - box.normTop) * h).coerceAtLeast(2f)
+                                drawRect(
+                                    color = hlColor,
+                                    topLeft = Offset(left, top),
+                                    size = Size(boxW, boxH)
+                                )
                             }
                         }
-                )
+                    }
+                }
             }
         } else {
             CircularProgressIndicator(color = EPustakTheme.palette.primary)

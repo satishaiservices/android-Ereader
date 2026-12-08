@@ -141,7 +141,7 @@ fun EPustakNavGraph(
                     },
                     onSelectPenMode = {},
                     onSelectHighlightColor = {
-                        Toast.makeText(context, "Open a book to use Highlighter", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Open a book to choose a Highlight color", Toast.LENGTH_SHORT).show()
                     },
                     onOpenAbout = { showAboutDialog = true },
                     onMenuHome = {},

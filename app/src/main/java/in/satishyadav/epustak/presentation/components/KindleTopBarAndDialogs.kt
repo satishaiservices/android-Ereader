@@ -122,7 +122,7 @@ fun KindleMinimalTopBar(
     onCycleThemeMode: () -> Unit,
     onSelectPenColor: (Int?) -> Unit,
     onSelectPenMode: (AnnotationMode) -> Unit,
-    onSelectHighlightColor: (Int?) -> Unit,
+    onSelectHighlightColor: (Int) -> Unit,
     onOpenAbout: () -> Unit,
     onMenuHome: () -> Unit,
     onMenuOpenFileOrFolder: () -> Unit,
@@ -373,16 +373,12 @@ fun KindleMinimalTopBar(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    onSelectHighlightColor(null)
-                                    showHighlighterPopover = false
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Off")
-                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Select text, then tap Highlight",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.secondaryText
+                            )
                         }
                     }
                 }

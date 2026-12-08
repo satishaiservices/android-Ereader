@@ -54,7 +54,7 @@ data class ReaderUiState(
     val isSearchingPdf: Boolean = false,
     val activePenColorId: Int? = null,
     val activePenMode: AnnotationMode = AnnotationMode.INK_STROKE,
-    val activeHighlightColorId: Int? = null,
+    val activeHighlightColorId: Int = 1,
     val kindlePopup: KindleDictionaryPopupState = KindleDictionaryPopupState(),
     val statusMessage: String? = null,
     val isLoading: Boolean = true,
@@ -80,7 +80,7 @@ class ReaderViewModel(
     private val pdfSearchState = MutableStateFlow<Pair<Boolean, List<PdfSearchMatch>>>(false to emptyList())
     private val activePenColorId = MutableStateFlow<Int?>(null)
     private val activePenMode = MutableStateFlow(AnnotationMode.INK_STROKE)
-    private val activeHighlightColorId = MutableStateFlow<Int?>(null)
+    private val activeHighlightColorId = MutableStateFlow(1)
     private val kindlePopup = MutableStateFlow(KindleDictionaryPopupState())
     private val statusMessage = MutableStateFlow<String?>(null)
     private val isLoading = MutableStateFlow(true)
@@ -154,7 +154,7 @@ class ReaderViewModel(
 
     private data class StatusBundle(
         val pdf: PdfUiBundle,
-        val tools: Triple<Int?, AnnotationMode, Int?>,
+        val tools: Triple<Int?, AnnotationMode, Int>,
         val popup: KindleDictionaryPopupState,
         val statusMessage: String?,
         val isLoading: Boolean,
@@ -207,9 +207,6 @@ class ReaderViewModel(
 
     fun selectPenColor(colorId: Int?) {
         activePenColorId.value = colorId
-        if (colorId != null) {
-            activeHighlightColorId.value = null
-        }
     }
 
     fun selectPenMode(mode: AnnotationMode) {
@@ -217,14 +214,11 @@ class ReaderViewModel(
         if (activePenColorId.value == null) {
             activePenColorId.value = 1
         }
-        activeHighlightColorId.value = null
     }
 
-    fun selectHighlightColor(colorId: Int?) {
-        activeHighlightColorId.value = colorId
-        if (colorId != null) {
-            activePenColorId.value = null
-        }
+    fun selectHighlightColor(colorId: Int) {
+        activeHighlightColorId.value = colorId.coerceIn(1, 5)
+        activePenColorId.value = null
     }
 
     fun toggleFavorite() {
@@ -403,6 +397,18 @@ class ReaderViewModel(
         viewModelScope.launch {
             bookRepository.addHighlight(fileHash, sectionIndex, startOffset, endOffset, selectedText, colorId)
         }
+    }
+
+    fun highlightSelectedText(sectionIndex: Int, selectedText: String) {
+        val cleaned = selectedText.trim()
+        if (cleaned.isEmpty()) return
+        addHighlight(
+            sectionIndex = sectionIndex,
+            startOffset = 0,
+            endOffset = cleaned.length,
+            selectedText = cleaned,
+            colorId = activeHighlightColorId.value
+        )
     }
 
     fun deleteHighlight(highlightId: Long) {
