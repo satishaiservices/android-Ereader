@@ -60,14 +60,6 @@ jobs:
       - name: QA 5a - DictionaryAndTouchGestureTest (Dictionary DB)
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.dictionary*" --no-daemon --stacktrace
 
-      - name: QA 5b-A - Quick Tap and Drag Selection (NoopToolbar)
-        continue-on-error: true
-        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary_A*" --no-daemon --stacktrace
-
-      - name: QA 5b-B - Fresh SelectionContainer 1500ms Hold (NoopToolbar)
-        continue-on-error: true
-        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary_B*" --no-daemon --stacktrace
-
       - name: QA 5b - DictionaryAndTouchGestureTest (1500ms Gesture)
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary*" --no-daemon --stacktrace
 

@@ -220,6 +220,16 @@ class DictionaryAndTouchGestureTest {
         assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
 
+        // Tap once to clear the active selection handles before stationary dictionary lookup
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(80)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Clearing tap must not trigger dictionary popup", heldWords.isEmpty())
+
         // 3. Stationary hold for 1500ms must trigger the Kindle dictionary popup
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(center)
