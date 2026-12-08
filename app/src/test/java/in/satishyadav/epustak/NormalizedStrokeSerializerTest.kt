@@ -1,10 +1,15 @@
 package `in`.satishyadav.epustak
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import `in`.satishyadav.epustak.core.security.NormalizedStrokeSerializer
 import `in`.satishyadav.epustak.domain.model.NormalizedPoint
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
 class NormalizedStrokeSerializerTest {
 
     @Test
