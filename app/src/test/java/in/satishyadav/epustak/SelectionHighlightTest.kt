@@ -20,9 +20,10 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.NativeClipboard
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -171,7 +172,7 @@ class SelectionHighlightTest {
                     composeTestRule.waitForIdle()
 
                     composeTestRule.onNodeWithText("Highlighter Color").assertIsDisplayed()
-                    composeTestRule.onNodeWithText("Off").assertDoesNotExist()
+                    composeTestRule.onAllNodesWithText("Off").assertCountEquals(0)
                     composeTestRule.onNodeWithContentDescription("Mint Green").performClick()
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     assertEquals(2, selectedColor)
