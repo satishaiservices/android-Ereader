@@ -87,6 +87,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -266,6 +268,7 @@ fun KindleMinimalTopBar(
                                                 color = if (isSelected) palette.primary else palette.border,
                                                 shape = CircleShape
                                             )
+                                            .semantics { contentDescription = swatch.label }
                                             .clickable {
                                                 onSelectPenColor(swatch.id)
                                                 showPenPopover = false
@@ -356,6 +359,7 @@ fun KindleMinimalTopBar(
                                                 color = if (isSelected) palette.primary else palette.border,
                                                 shape = CircleShape
                                             )
+                                            .semantics { contentDescription = swatch.label }
                                             .clickable {
                                                 onSelectHighlightColor(swatch.id)
                                                 showHighlighterPopover = false

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
@@ -27,7 +28,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -206,9 +207,9 @@ class SelectionHighlightTest {
                     composeTestRule.setContent {
                         val real = LocalClipboard.current
                         val wrappedClipboard = object : Clipboard {
-                            @Suppress("DEPRECATION")
+                            @Deprecated("Deprecated in Compose")
                             override val nativeClipboard: NativeClipboard
-                                get() = real.nativeClipboard
+                                get() = @Suppress("DEPRECATION") real.nativeClipboard
 
                             override suspend fun getClipEntry(): ClipEntry? = real.getClipEntry()
 
@@ -221,7 +222,8 @@ class SelectionHighlightTest {
 
                         CompositionLocalProvider(
                             LocalClipboard provides delegateClipboard,
-                            LocalTextContextMenuToolbarProvider provides fakeToolbarProvider
+                            LocalTextContextMenuToolbarProvider provides fakeToolbarProvider,
+                            LocalTextContextMenuDropdownProvider provides fakeToolbarProvider
                         ) {
                             HighlightableSelectionContainer(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -235,10 +237,9 @@ class SelectionHighlightTest {
                     }
 
                     val targetText = "Select this sentence to highlight cleanly."
-                    composeTestRule.onNodeWithText(targetText).performTouchInput {
-                        down(center)
-                        advanceEventTime(900L)
-                        up()
+                    composeTestRule.onNodeWithText(targetText).performMouseInput {
+                        dragAndDrop(centerLeft, center)
+                        rightClick(center)
                     }
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     composeTestRule.waitForIdle()
