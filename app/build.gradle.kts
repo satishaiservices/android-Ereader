@@ -120,7 +120,9 @@ tasks.named("preBuild").configure {
 
 tasks.withType<Test>().configureEach {
     dependsOn(generateOfflineDictionary)
-    maxHeapSize = "2048m"
+    maxHeapSize = "1536m"
+    forkEvery = 1
+    maxParallelForks = 2
 }
 
 dependencies {
