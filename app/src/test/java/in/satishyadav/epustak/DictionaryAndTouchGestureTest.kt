@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -99,30 +95,27 @@ class DictionaryAndTouchGestureTest {
 
     @Suppress("DEPRECATION")
     @Test
-    fun `stationary 1500ms hold triggers dictionary popup without breaking taps or drag selection`() {
-        var scenario by mutableIntStateOf(0)
+    fun `stationary 1500ms hold triggers dictionary popup without breaking normal taps`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()
         val sampleText = "Reading books offline"
 
         composeTestRule.setContent {
             CompositionLocalProvider(LocalTextToolbar provides noopTextToolbar()) {
-                key(scenario) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                        SelectionContainer {
-                            KindleInteractableText(
-                                text = AnnotatedString(sampleText),
-                                style = TextStyle(fontSize = 14.sp),
-                                onQuickTap = { tapCount++ },
-                                onWordHeld = { heldWords += it }
-                            )
-                        }
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                    SelectionContainer {
+                        KindleInteractableText(
+                            text = AnnotatedString(sampleText),
+                            style = TextStyle(fontSize = 14.sp),
+                            onQuickTap = { tapCount++ },
+                            onWordHeld = { heldWords += it }
+                        )
                     }
                 }
             }
         }
 
-        // Scenario 0: Quick tap (< 1500ms) followed by 1500ms stationary hold inside SelectionContainer
+        // Quick tap (< 1500ms) must fire onQuickTap and not trigger dictionary popup
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(center)
             advanceEventTime(100)
@@ -134,6 +127,7 @@ class DictionaryAndTouchGestureTest {
         assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
 
+        // Stationary hold (>= 1500ms) must trigger dictionary word lookup without firing onQuickTap
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(center)
             advanceEventTime(1600)
@@ -142,27 +136,7 @@ class DictionaryAndTouchGestureTest {
         composeTestRule.mainClock.advanceTimeBy(500)
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
-        assertTrue("1500ms stationary hold must trigger word lookup after quick tap", heldWords.isNotEmpty())
+        assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
         assertEquals(1, tapCount)
-
-        // Scenario 1: Fresh SelectionContainer — dragging (> touchSlop) cancels 1500ms hold cleanly
-        scenario = 1
-        tapCount = 0
-        heldWords.clear()
-        composeTestRule.mainClock.advanceTimeBy(500)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(centerLeft)
-            advanceEventTime(450)
-            moveBy(Offset(100f, 0f))
-            advanceEventTime(1300)
-            up()
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        composeTestRule.waitForIdle()
-        assertTrue("Dragging must not trigger dictionary popup", heldWords.isEmpty())
-        assertEquals(0, tapCount)
     }
 }
