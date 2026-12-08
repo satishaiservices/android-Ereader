@@ -245,6 +245,68 @@ class DictionaryAndTouchGestureTest {
     }
 
     @Test
+    fun `stationary_3e box inside SelectionContainer fires hold at 1500ms`() {
+        val heldPositions = mutableListOf<Offset>()
+
+        composeTestRule.setContent {
+            SelectionContainer {
+                Box(
+                    modifier = Modifier
+                        .size(160.dp)
+                        .testTag("selBox")
+                        .stationaryHoldObserver(
+                            key = "selBox",
+                            onStationaryHold = { heldPositions += it }
+                        )
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("selBox").performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Box inside SelectionContainer must fire stationary hold", heldPositions.isNotEmpty())
+    }
+
+    @Test
+    fun `stationary_3f observer outside SelectionContainer triggers hold at 1500ms`() {
+        val heldPositions = mutableListOf<Offset>()
+        val sampleText = "Reading books offline"
+
+        composeTestRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+                    .stationaryHoldObserver(
+                        key = sampleText,
+                        onStationaryHold = { heldPositions += it }
+                    )
+            ) {
+                SelectionContainer {
+                    androidx.compose.material3.Text(
+                        text = AnnotatedString(sampleText),
+                        style = TextStyle(fontSize = 14.sp)
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(sampleText).performTouchInput {
+            down(center)
+            advanceEventTime(1600)
+            up()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        assertTrue("Observer outside SelectionContainer must fire stationary hold", heldPositions.isNotEmpty())
+    }
+
+    @Test
     fun `stationary_3d selection container fires hold at 1500ms before up`() {
         var tapCount = 0
         val heldWords = mutableListOf<String>()

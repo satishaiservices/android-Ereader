@@ -72,6 +72,12 @@ jobs:
       - name: QA 5b-3c - DictionaryAndTouchGestureTest (Plain Text Hold 1500ms)
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary_3c*" --no-daemon --stacktrace
 
+      - name: QA 5b-3e - DictionaryAndTouchGestureTest (Box Inside SelectionContainer)
+        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary_3e*" --no-daemon --stacktrace
+
+      - name: QA 5b-3f - DictionaryAndTouchGestureTest (Observer Outside SelectionContainer)
+        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary_3f*" --no-daemon --stacktrace
+
       - name: QA 5b-3d - DictionaryAndTouchGestureTest (SelectionContainer Hold Before Up)
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary_3d*" --no-daemon --stacktrace
 
