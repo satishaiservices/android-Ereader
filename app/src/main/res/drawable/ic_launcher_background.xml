@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Espresso dark base -->
+    <path
+        android:fillColor="#18110D"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Outer subtle warm ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#261B14"
+        android:strokeWidth="2.5"
+        android:pathData="M54,9a45,45 0 1,0 0,90a45,45 0 1,0 0,-90z" />
+
+    <!-- Middle warm ring -->
+    <path
+        android:fillColor="#261B14"
+        android:fillAlpha="0.45"
+        android:strokeColor="#5C341E"
+        android:strokeWidth="1.6"
+        android:strokeAlpha="0.65"
+        android:pathData="M54,19a35,35 0 1,0 0,70a35,35 0 1,0 0,-70z" />
+
+    <!-- Inner subtle glow ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#5C341E"
+        android:strokeWidth="1.2"
+        android:strokeAlpha="0.85"
+        android:pathData="M54,28a26,26 0 1,0 0,52a26,26 0 1,0 0,-52z" />
+</vector>

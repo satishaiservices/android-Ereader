@@ -1,0 +1,71 @@
+name: Android CI (ePustak)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build, Test & Verify Offline APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK (API 37)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-37.0
+            build-tools;37.0.0
+
+      - name: Ensure API 37 platform symlink
+        run: |
+          cd "$ANDROID_HOME/platforms"
+          if [ -d "android-37.0" ] && [ ! -e "android-37" ]; then
+            ln -s android-37.0 android-37
+          fi
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+          validate-wrappers: false
+
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Debug & Release APKs
+        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Verify Zero Internet Permissions in Merged Manifest
+        run: |
+          MANIFEST="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            if grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)" "$MANIFEST"; then
+              echo "ERROR: Forbidden network permission found in merged manifest!"
+              cat "$MANIFEST"
+              exit 1
+            fi
+            echo "Verified: Zero INTERNET or ACCESS_NETWORK_STATE permissions in release manifest."
+          fi
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: epustak-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
