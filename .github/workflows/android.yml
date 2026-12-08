@@ -60,16 +60,8 @@ jobs:
       - name: QA 5a - DictionaryAndTouchGestureTest (Dictionary DB)
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.dictionary*" --no-daemon --stacktrace
 
-      - name: QA 5b-1 - Tap + Drag Standalone
-        continue-on-error: true
-        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary quick*" --no-daemon --stacktrace
-
-      - name: QA 5b-2 - Tap then 1500ms Hold Standalone
-        continue-on-error: true
-        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary 1500ms*" --no-daemon --stacktrace
-
-      - name: QA 5b - DictionaryAndTouchGestureTest (Full Class)
-        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest" --no-daemon --stacktrace
+      - name: QA 5b - DictionaryAndTouchGestureTest (1500ms Gesture)
+        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary*" --no-daemon --stacktrace
 
       - name: QA 6 - MultiFormatResilienceTest
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.MultiFormatResilienceTest" --no-daemon --stacktrace
