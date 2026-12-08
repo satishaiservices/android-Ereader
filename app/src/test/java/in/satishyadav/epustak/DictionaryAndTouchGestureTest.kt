@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
@@ -115,26 +114,26 @@ class DictionaryAndTouchGestureTest {
             }
         }
 
-        // Quick tap (< 1500ms) must fire onQuickTap and not trigger dictionary popup
+        // Quick tap (< 1500ms) on first word must fire onQuickTap and not trigger dictionary popup
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
-            down(center)
+            down(androidx.compose.ui.geometry.Offset(center.x * 0.35f, center.y))
             advanceEventTime(100)
             up()
         }
-        composeTestRule.mainClock.advanceTimeBy(500)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        composeTestRule.mainClock.advanceTimeBy(1000)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1000, TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
         assertTrue("Quick tap must not trigger dictionary popup", heldWords.isEmpty())
         assertEquals(1, tapCount)
 
-        // Stationary hold (>= 1500ms) must trigger dictionary word lookup without firing onQuickTap
+        // Stationary hold (>= 1500ms) at center must trigger dictionary word lookup without firing onQuickTap
         composeTestRule.onNodeWithText(sampleText).performTouchInput {
             down(center)
             advanceEventTime(1600)
             up()
         }
-        composeTestRule.mainClock.advanceTimeBy(500)
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        composeTestRule.mainClock.advanceTimeBy(1000)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1000, TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
         assertTrue("1500ms stationary hold must trigger word lookup", heldWords.isNotEmpty())
         assertEquals(1, tapCount)

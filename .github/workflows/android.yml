@@ -63,6 +63,9 @@ jobs:
       - name: QA 5b - DictionaryAndTouchGestureTest (1500ms Gesture)
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.DictionaryAndTouchGestureTest.stationary*" --no-daemon --stacktrace
 
+      - name: QA 5c - WordInteractionTest (Tap & Drag Selection)
+        run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.WordInteractionTest" --no-daemon --stacktrace
+
       - name: QA 6 - MultiFormatResilienceTest
         run: gradle testDebugUnitTest --tests "in.satishyadav.epustak.MultiFormatResilienceTest" --no-daemon --stacktrace
 
